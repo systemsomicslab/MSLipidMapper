@@ -220,7 +220,7 @@ start_inline_api2_static <- function(
         st <- state_provider(); live <- st$live %||% list()
         adv <- st$adv %||% list()
         plot_type <- (plot_type %||% live$plot_type) %||% "violin"
-        plot_type <- match.arg(plot_type, c("violin","box","dot"))
+        plot_type <- match.arg(plot_type, c("violin","box","dot","bar"))
         agg_fun   <- (agg_fun   %||% live$agg_fun)   %||% "sum"
         agg_fun   <- match.arg(agg_fun, c("sum","mean","median"))
         plot_font <- suppressWarnings(as.numeric(adv$plot_font_size %||% 12))
@@ -238,6 +238,7 @@ start_inline_api2_static <- function(
         fun_ok <- exists("plot_dot_se", inherits = TRUE)
         p <- if (fun_ok) {
           fun <- switch(plot_type,
+                        bar = get("plot_bar_se", inherits = TRUE),
                         violin = get("plot_violin_se", inherits = TRUE),
                         box    = get("plot_box_se",    inherits = TRUE),
                         dot    = get("plot_dot_se",    inherits = TRUE))
@@ -265,7 +266,7 @@ start_inline_api2_static <- function(
         st <- state_provider(); live <- st$live %||% list()
         adv <- st$adv %||% list()
         plot_type <- (plot_type %||% live$plot_type) %||% "violin"
-        plot_type <- match.arg(plot_type, c("violin","box","dot"))
+        plot_type <- match.arg(plot_type, c("violin","box","dot","bar"))
         plot_font <- suppressWarnings(as.numeric(adv$plot_font_size %||% 12))
         if (!is.finite(plot_font) || plot_font < 6) plot_font <- 12
         strip_font <- suppressWarnings(as.numeric(adv$strip_font_size %||% plot_font))
@@ -285,6 +286,7 @@ start_inline_api2_static <- function(
         fun_ok <- exists("plot_dot_se", inherits = TRUE)
         p <- if (fun_ok) {
           fun <- switch(plot_type,
+                        bar = get("plot_bar_se", inherits = TRUE),
                         violin = get("plot_violin_se", inherits = TRUE),
                         box    = get("plot_box_se",    inherits = TRUE),
                         dot    = get("plot_dot_se",    inherits = TRUE))

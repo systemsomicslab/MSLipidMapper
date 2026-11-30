@@ -80,7 +80,8 @@
   network_template <- list(
     plot_type = "dot", include_multiomics = FALSE, agg_fun = "sum", hm_top_n = 20,
     diff_group_a = "", diff_group_b = "", diff_method = "wilcox", diff_use_padj = FALSE,
-    diff_alpha = 0.05, fc_scale = "abundance", fc_top_n = 5, chain_codes = character(0),
+    diff_alpha = 0.05, fc_scale = "abundance", fc_top_n = 5, fc_min_abs = 1, fc_min_ratio = 1.2,
+    chain_codes = character(0),
     chain_require_all = FALSE, chain_exclude_odd = FALSE, chain_carbon = "", chain_db = "", chain_oxygen = "")
   if (length(setdiff(names(net$settings), names(network_template)))) fail("unknown network setting.")
   check_settings(net$settings, network_template)

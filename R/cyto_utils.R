@@ -174,8 +174,14 @@ suppressPackageStartupMessages({
     text = ggplot2::element_text(size = base_size),
     plot.title = ggplot2::element_text(size = base_size + 2),
     axis.title = ggplot2::element_text(size = base_size + 1),
+    axis.title.x = ggplot2::element_text(size = base_size + 1),
+    axis.title.y = ggplot2::element_text(size = base_size + 1),
     axis.text = ggplot2::element_text(size = base_size),
+    axis.text.x = ggplot2::element_text(size = base_size),
+    axis.text.y = ggplot2::element_text(size = base_size),
     strip.text = ggplot2::element_text(size = strip_size),
+    strip.text.x = ggplot2::element_text(size = strip_size),
+    strip.text.y = ggplot2::element_text(size = strip_size),
     legend.title = ggplot2::element_text(size = base_size),
     legend.text = ggplot2::element_text(size = base_size - 1)
   )
@@ -264,8 +270,7 @@ aggregate_to_class_se <- function(se, fun = c("sum","mean","median"), assay_name
   # rowData: ensure resolve_class_col() works on the aggregated SE too
   rd_new <- S4Vectors::DataFrame(
     class     = rownames(Agg),
-    Ontology  = rownames(Agg),  # helps if downstream expects "Ontology"
-    stringsAsFactors = FALSE
+    Ontology  = rownames(Agg)  # helps if downstream expects "Ontology"
   )
   rownames(rd_new) <- rownames(Agg)
   
@@ -398,9 +403,188 @@ aggregate_to_class_se <- function(se, fun = c("sum","mean","median"), assay_name
   se[keep, , drop = FALSE]
 }
 
+.acyl_molecule_candidates <- function(se, groups, indices, test, alpha, use_padj) {
+  rd <- SummarizedExperiment::rowData(se)
+  classes <- as.character(rd[[resolve_class_col(se)]])
+  chains <- .as_combined_chain_list(se, "acyl_chains")
+  # Only explicit acyl chains contribute carbon counts, never sphingoid bases.
+  carbons <- lapply(chains, function(codes) {
+    codes <- grep("^[0-9]+:", codes, value = TRUE)
+    unique(sub("^([0-9]+):.*$", "C\\1", codes))
+  })
+  rows <- which(lengths(carbons) > 0L & !is.na(classes) & nzchar(classes))
+  if (!length(rows)) return(data.frame())
+  mat <- as.matrix(SummarizedExperiment::assay(se, 1))
+  tests <- lapply(rows, function(i) test(mat[i, indices$iA], mat[i, indices$iB]))
+  p <- vapply(tests, function(x) x$p, numeric(1))
+  direction <- vapply(tests, function(x) x$lfc, numeric(1))
+  q <- stats::p.adjust(p, method = "BH")
+  passes <- (if (use_padj) q else p) <= alpha
+  keep <- which(is.finite(p) & is.finite(direction) & direction != 0)
+  if (!length(keep)) return(data.frame())
+  keep <- keep[order(q[keep], p[keep])]
+  ids <- rownames(se) %||% as.character(seq_len(nrow(se)))
+  name_col <- intersect(c("Metabolite name", "lipid_name"), names(rd))
+  if (length(name_col)) {
+    names_found <- as.character(rd[[name_col[[1]]]])
+    named <- which(!is.na(names_found) & nzchar(names_found))
+    ids[named] <- names_found[named]
+  }
+  do.call(rbind, lapply(keep, function(k) {
+    row <- rows[[k]]
+    data.frame(Class = classes[[row]], Carbon = paste(sort(carbons[[row]]), collapse = ", "),
+               Molecule = ids[[row]], Acyl = paste(chains[[row]], collapse = ", "),
+               Higher = groups[[if (direction[[k]] > 0) 2L else 1L]],
+               P = p[[k]], FDR = q[[k]], passes = passes[[k]])
+  }))
+}
+
+.rank_acyl_pathways <- function(se, pathways, min_retention, alpha, agg_fun,
+                                test_p, group_a, group_b) {
+  classes <- as.character(SummarizedExperiment::rowData(se)[[resolve_class_col(se)]])
+  mapped <- lapply(pathways, function(pathway) intersect(pathway$classes, classes))
+  baseline <- lengths(mapped)
+  labels <- vapply(pathways, function(pathway) pathway$name, character(1))
+  coverage <- data.frame(Pathway = unname(labels), Mapped = unname(baseline))
+  coverage <- coverage[order(-coverage$Mapped, coverage$Pathway), , drop = FALSE]
+  if (!any(baseline)) stop("No lipid classes map to the loaded pathways.")
+
+  chain_list <- .as_combined_chain_list(se, "acyl_chains")
+  feature_rows <- which(!is.na(classes) & classes %in% unlist(mapped, use.names = FALSE))
+  annotated <- lapply(chain_list[feature_rows], unique)
+  codes <- as.character(unlist(annotated, use.names = FALSE))
+  by_chain <- split(rep(feature_rows, lengths(annotated)), codes)
+  class_counts <- vapply(by_chain, function(rows) length(unique(classes[rows])), integer(1))
+  pair_codes <- head(names(by_chain)[order(-class_counts, names(by_chain))], 20L)
+  subsets <- as.list(names(by_chain))
+  if (length(pair_codes) >= 2L) subsets <- c(subsets, utils::combn(pair_codes, 2L, simplify = FALSE))
+  subsets <- c(list(character()), subsets)
+  assay_matrix <- as.matrix(SummarizedExperiment::assay(se, 1))
+
+  candidates <- lapply(subsets, function(codes) {
+    rows <- if (length(codes)) sort(unique(unlist(by_chain[codes], use.names = FALSE))) else feature_rows
+    present <- unique(classes[rows])
+    hits <- lapply(mapped, intersect, y = present)
+    retained <- lengths(hits)
+    eligible <- which(retained > 0L & retained >= min_retention * baseline)
+    if (!length(eligible)) return(NULL)
+    tested_classes <- unique(unlist(hits[eligible], use.names = FALSE))
+    rows <- rows[classes[rows] %in% tested_classes]
+    aggregated <- aggregate_to_class_se(se[rows, , drop = FALSE], fun = agg_fun)
+    values <- as.matrix(SummarizedExperiment::assay(aggregated, 1))
+    # The plot aggregation can turn entirely missing observations into zeros.
+    observed <- rowsum(is.finite(assay_matrix[rows, , drop = FALSE]) * 1L, classes[rows])
+    values[observed[rownames(values), , drop = FALSE] == 0L] <- NA_real_
+    tests <- lapply(rownames(values), function(key) {
+      test_p(values[key, group_a], values[key, group_b])
+    })
+    names(tests) <- rownames(values)
+    list(codes = codes, hits = hits, eligible = eligible, tests = tests,
+         p = vapply(tests, function(test) test$p, numeric(1)))
+  })
+  candidates <- Filter(Negate(is.null), candidates)
+  # A class/subset test is shared by every pathway that contains that class.
+  p <- unlist(lapply(candidates, function(candidate) unname(candidate$p)), use.names = FALSE)
+  adjusted <- split(stats::p.adjust(p, method = "BH"),
+                    rep(seq_along(candidates), lengths(lapply(candidates, function(x) x$p))))
+  significant_by_subset <- lapply(seq_along(candidates), function(i) {
+    names(candidates[[i]]$p)[which(adjusted[[as.character(i)]] <= alpha)]
+  })
+  baseline_significant <- lapply(mapped, intersect, y = significant_by_subset[[1]])
+  coverage$Significant <- unname(lengths(baseline_significant)[order(-baseline, labels)])
+  results <- lapply(seq_along(candidates), function(i) {
+    candidate <- candidates[[i]]
+    eligible <- candidate$eligible
+    hits <- candidate$hits[eligible]
+    significant <- lapply(hits, intersect, y = significant_by_subset[[i]])
+    gained <- Map(setdiff, significant, baseline_significant[eligible])
+    lost <- Map(setdiff, baseline_significant[eligible], significant)
+    significant_count <- unname(lengths(significant))
+    rows <- data.frame(Pathway = unname(labels[eligible]),
+               Subset = if (length(candidate$codes)) paste(candidate$codes, collapse = " or ") else "All chains",
+               `Change (pp)` = unname(100 * (lengths(gained) - lengths(lost)) / baseline[eligible]),
+               Gained = unname(lengths(gained)), Lost = unname(lengths(lost)),
+               Significant = significant_count,
+               `Significant (%)` = unname(100 * significant_count / baseline[eligible]),
+               Testable = unname(lengths(lapply(hits, intersect, y = names(candidate$p)[is.finite(candidate$p)]))),
+               Mapped = unname(lengths(hits)),
+               `All-chain mapped` = unname(baseline[eligible]),
+               `Retention (%)` = unname(100 * lengths(hits) / baseline[eligible]),
+               pathway_id = names(pathways)[eligible], candidate = i, check.names = FALSE)
+    rows$gained_classes <- unname(gained)
+    rows$lost_classes <- unname(lost)
+    rows$significant_classes <- unname(significant)
+    rows
+  })
+  ranked <- do.call(rbind, results)
+  rank_order <- with(ranked, order(-`Change (pp)`, -`Retention (%)`, -`Significant (%)`, Pathway, candidate))
+  ranked <- ranked[rank_order, , drop = FALSE]
+  overlays <- lapply(seq_along(candidates), function(i) {
+    tests <- candidates[[i]]$tests
+    for (j in seq_along(tests)) tests[[j]]$p <- adjusted[[as.character(i)]][[j]]
+    names(tests) <- paste0("CLASS__", names(tests))
+    tests
+  })
+  list(coverage = coverage, ranked = ranked[seq_len(11L)], pathway_ids = ranked$pathway_id,
+       gained_classes = ranked$gained_classes, lost_classes = ranked$lost_classes,
+       significant_classes = ranked$significant_classes,
+       chains = lapply(candidates[ranked$candidate], function(candidate) candidate$codes),
+       overlays = overlays[ranked$candidate], has_codes = length(by_chain) > 0L)
+}
+
+.scan_acyl_interactions <- function(se, indices, scale = "abundance") {
+  classes <- as.character(SummarizedExperiment::rowData(se)[[resolve_class_col(se)]])
+  chains <- .as_combined_chain_list(se, "acyl_chains")
+  samples <- c(indices$iA, indices$iB)
+  first <- seq_along(indices$iA)
+  second <- length(first) + seq_along(indices$iB)
+  mat <- as.matrix(SummarizedExperiment::assay(se, 1)[, samples, drop = FALSE])
+  valid <- is.finite(mat)
+  if (identical(scale, "abundance")) {
+    valid <- valid & mat > 0
+    mat[!valid] <- NA_real_
+    mat <- log2(mat)
+  }
+  # Use the same measured molecules in every sample, including the reference bin.
+  eligible <- which(rowSums(valid) == ncol(mat) & lengths(chains) > 0L &
+                      !is.na(classes) & nzchar(classes))
+  by_class <- split(eligible, classes[eligible])
+  rows <- lapply(names(by_class), function(lipid_class) {
+    members <- by_class[[lipid_class]]
+    codes <- sort(unique(unlist(chains[members], use.names = FALSE)))
+    lapply(codes, function(code) {
+      contains <- vapply(chains[members], function(x) code %in% x, logical(1))
+      if (all(contains)) return(NULL)
+      with_chain <- colMeans(mat[members[contains], , drop = FALSE])
+      without_chain <- colMeans(mat[members[!contains], , drop = FALSE])
+      difference <- with_chain - without_chain
+      test <- tryCatch(stats::t.test(difference[second], difference[first]),
+                       error = function(e) NULL)
+      if (is.null(test) || !is.finite(test$p.value)) return(NULL)
+      effect_with <- mean(with_chain[second]) - mean(with_chain[first])
+      effect_without <- mean(without_chain[second]) - mean(without_chain[first])
+      data.frame(Class = lipid_class, Acyl = code, With = effect_with, Without = effect_without,
+                 Interaction = effect_with - effect_without, Lower = test$conf.int[[1]],
+                 Upper = test$conf.int[[2]], P = test$p.value, With_n = sum(contains),
+                 Without_n = sum(!contains))
+    })
+  })
+  result <- do.call(rbind, unlist(rows, recursive = FALSE))
+  if (is.null(result)) return(data.frame())
+  result$FDR <- stats::p.adjust(result$P, method = "BH")
+  result$Opposite <- sign(result$With) * sign(result$Without) < 0
+  result[order(result$FDR, -abs(result$Interaction), result$P), , drop = FALSE]
+}
+
+.recommended_acyl_rows <- function(result) {
+  rows <- which(lengths(result$chains) > 0L & result$ranked$Significant > 0L)
+  rows[!duplicated(result$pathway_ids[rows])]
+}
+
 # ---- Plot fun resolution -----------------------------------------------------
 get_plot_fun <- function(plot_type){
-  plot_type <- match.arg(plot_type, c("dot","violin","box"))
+  plot_type <- match.arg(plot_type, c("dot","violin","box","bar"))
+  if (plot_type == "bar") return(get("plot_bar_se", inherits = TRUE))
   if (plot_type == "dot"    && exists("plot_dot_se", inherits = TRUE))    return(get("plot_dot_se", inherits=TRUE))
   if (plot_type == "violin" && exists("plot_violin_se", inherits = TRUE)) return(get("plot_violin_se", inherits=TRUE))
   if (plot_type == "box"    && exists("plot_box_se", inherits = TRUE))    return(get("plot_box_se", inherits=TRUE))
@@ -499,7 +683,8 @@ get_plot_fun <- function(plot_type){
 }
 
 .plot_style_args_from_adv <- function(adv, plot_type) {
-  plot_type <- match.arg(plot_type, c("dot","violin","box"))
+  plot_type <- match.arg(plot_type, c("dot","violin","box","bar"))
+  if (plot_type == "bar") return(list())
   if (plot_type == "dot") {
     return(list(
       point_size   = adv$dot_point_size,

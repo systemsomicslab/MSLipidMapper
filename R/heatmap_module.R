@@ -41,24 +41,7 @@
   sample_meta <- sample_meta |>
     dplyr::arrange(.data$group_var, .data$sample_index, .data$sample_id)
 
-  group_blocks <- lapply(seq_along(group_levels), function(i) {
-    g <- group_levels[[i]]
-    block <- sample_meta |>
-      dplyr::filter(as.character(.data$group_var) == g) |>
-      dplyr::mutate(display_id = .data$sample_id)
-    if (i < length(group_levels) && nrow(block)) {
-      gap_row <- data.frame(
-        sample_id = NA_character_,
-        group_var = NA,
-        sample_index = NA_real_,
-        display_id = paste0("__gap__", i),
-        stringsAsFactors = FALSE
-      )
-      block <- dplyr::bind_rows(block, gap_row)
-    }
-    block
-  })
-  sample_meta_plot <- dplyr::bind_rows(group_blocks)
+  sample_meta_plot <- dplyr::mutate(sample_meta, display_id = .data$sample_id)
 
   sample_levels <- sample_meta_plot$display_id
   sample_meta_plot$sample_pos <- seq_len(nrow(sample_meta_plot))
@@ -73,7 +56,7 @@
       .groups = "drop"
     )
 
-  class_breaks <- sample_meta_plot$sample_pos[grepl("^__gap__", sample_meta_plot$display_id)]
+  class_breaks <- head(class_centers$max_pos, -1L) + 0.5
 
 
   rd  <- as.data.frame(SummarizedExperiment::rowData(se))
@@ -129,17 +112,6 @@
     M <- dplyr::rename(M, val = .data$abundance)
   }
 
-  gap_ids <- sample_meta_plot$display_id[grepl("^__gap__", sample_meta_plot$display_id)]
-  if (length(gap_ids) && nrow(M)) {
-    gap_df <- expand.grid(
-      feature_id = unique(as.character(M$feature_id)),
-      sample_id = gap_ids,
-      stringsAsFactors = FALSE
-    )
-    gap_df$val <- NA_real_
-    M <- dplyr::bind_rows(M, gap_df)
-  }
-
   M$sample_id <- factor(as.character(M$sample_id), levels = sample_levels, ordered = TRUE)
 
 
@@ -160,7 +132,7 @@
     M,
     ggplot2::aes(x = .data$sample_id, y = .data$feature_id, fill = .data$val)
   ) +
-    ggplot2::geom_tile(width = 1, height = 1, color = "grey80", linewidth = 0.3) +
+    ggplot2::geom_tile(width = 1, height = 1) +
     ggplot2::scale_fill_gradient2(
       low  = "navy",
       mid  = "white",
@@ -182,22 +154,36 @@
     theme_lipidomics(
       base_size       = base_font,
       x_angle         = x_angle,
-      axis_fontsize   = base_font * 0.9,
-      legend_fontsize = base_font * 0.8,
+      axis_fontsize   = base_font * 1.2,
+      legend_fontsize = base_font,
       title_fontsize  = base_font + 4
     ) +
     ggplot2::theme(
       legend.position = "right",
+      axis.line = ggplot2::element_blank(),
+      axis.line.x = ggplot2::element_blank(),
+      axis.line.y = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(),
+      axis.ticks.y = ggplot2::element_blank(),
       axis.text.x = ggplot2::element_blank(),
       axis.ticks.x = ggplot2::element_blank(),
       plot.margin = ggplot2::margin(t = 34, r = 8, b = 10, l = 8)
     )
 
   if (length(class_breaks)) {
-    p <- p + ggplot2::geom_vline(
-      xintercept = class_breaks,
-      linewidth = 0.35,
-      colour = "grey55"
+    p <- p + ggplot2::annotate(
+      "segment", x = class_breaks, xend = class_breaks,
+      y = 0.5, yend = n_rows + 0.5,
+      linewidth = 0.8,
+      colour = "black"
+    )
+  }
+
+  if (n_rows > 0L && length(sample_levels)) {
+    p <- p + ggplot2::annotate(
+      "rect", xmin = 0.5, xmax = length(sample_levels) + 0.5,
+      ymin = 0.5, ymax = n_rows + 0.5,
+      fill = NA, colour = "black", linewidth = 0.8
     )
   }
 
@@ -208,7 +194,7 @@
       y = n_rows + 0.62,
       label = as.character(class_centers$group_var),
       vjust = 0,
-      size = max(4.8, base_font / 4.2),
+      size = max(7, base_font / 3),
       fontface = "bold",
       colour = "#333333"
     ) +

@@ -71,7 +71,7 @@ mod_plot_gene_ui <- function(id) {
         shiny::radioButtons(
           ns("plot_type"),
           "Plot type",
-          choices  = c("dot", "box", "violin"),
+          choices  = c("dot", "box", "violin", "Bar chart" = "bar"),
           selected = "violin",
           inline   = TRUE
         ),
@@ -302,6 +302,9 @@ mod_plot_gene_server <- function(
           median_width = adv$dot_median_width,
           median_color = adv$dot_median_color
         )
+      } else if (identical(pt, "bar")) {
+        fun <- get("plot_bar_se", mode = "function")
+        extra <- list()
       } else if (identical(pt, "box")) {
         fun  <- get("plot_box_se", mode = "function")
         extra <- list(

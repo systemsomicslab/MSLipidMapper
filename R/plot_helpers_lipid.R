@@ -499,6 +499,35 @@ plot_dot_se <- function(se, feature_id,
   p
 }
 
+# Bar chart of group means with standard errors and individual observations.
+plot_bar_se <- function(se, feature_id, x_var = "class", facet_var = NULL,
+                        x_order = NULL, order_by = c("none", "alphabetical"),
+                        decreasing = FALSE, palette = NULL, add_p = FALSE,
+                        test = "wilcox", comparisons = NULL, ref_group = NULL,
+                        p_adjust = "BH", p_label = "both") {
+  p <- plot_dot_se(
+    se, feature_id, x_var = x_var, facet_var = facet_var,
+    x_order = x_order, order_by = order_by, decreasing = decreasing,
+    palette = palette, add_p = add_p, test = test, comparisons = comparisons,
+    ref_group = ref_group, p_adjust = p_adjust, p_label = p_label,
+    show_median = FALSE
+  )
+  mean_se <- function(values) {
+    values <- values[is.finite(values)]
+    if (!length(values)) return(data.frame(y = NA_real_, ymin = NA_real_, ymax = NA_real_))
+    center <- mean(values)
+    error <- if (length(values) > 1L) stats::sd(values) / sqrt(length(values)) else 0
+    data.frame(y = center, ymin = center - error, ymax = center + error)
+  }
+  p$layers <- c(list(
+    ggplot2::stat_summary(fun = mean, geom = "bar", width = 0.6,
+                          alpha = 0.6, colour = "black", na.rm = TRUE),
+    ggplot2::stat_summary(fun.data = mean_se, geom = "errorbar",
+                          width = 0.2, na.rm = TRUE)
+  ), p$layers)
+  p
+}
+
 #' Box plot for a single feature from SE
 #' @export
 plot_box_se <- function(se, feature_id,

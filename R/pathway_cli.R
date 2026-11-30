@@ -147,7 +147,7 @@ render_pathway_from_config <- function(config, input_path = NULL, network_path =
   # Build exactly the same class-level node plots as the Shiny Pathway Mapping
   # module. The CLI only replaces the browser/Cytoscape composition step.
   plot_type <- tolower(as.character(plot_cfg$type %||% pathway$plot_type %||% "dot"))[1]
-  plot_type <- match.arg(plot_type, c("dot", "violin", "box"))
+  plot_type <- match.arg(plot_type, c("dot", "violin", "box", "bar"))
   adv <- .get_adv_or_default(se)
   adv$manual_order <- group_levels
   adv$plot_font_size <- plot_cfg$font_size %||% adv$plot_font_size

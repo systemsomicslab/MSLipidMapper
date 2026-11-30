@@ -10,7 +10,7 @@
     mod_volcano_ui = list(panel = "volcano", fields = c("point_size")),
     mod_lipid_enrich_ui = list(panel = "enrich", fields = c("bar_font_size", "bar_axis_label", "upset_text_scale", "upset_point_size")),
     mod_decoupled_chains_ui = list(panel = "decoupled", fields = c("point_size", "point_alpha")),
-    mod_cyto_ui = list(panel = "net", fields = c("plot_type"))
+    mod_cyto_ui = list(panel = "net", fields = character())
   )
 }
 

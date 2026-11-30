@@ -33,6 +33,20 @@ suppressPackageStartupMessages({
 
 
 
+.lipid_molecule_labels <- function(rd, ids) {
+  labels <- rep(NA_character_, length(ids))
+  rows <- match(ids, rownames(rd))
+  columns <- intersect(c("Metabolite name", "label", "Metabolite.name", "Metabolite", "Name"), names(rd))
+  for (column in columns) {
+    values <- trimws(as.character(rd[[column]][rows]))
+    fill <- (is.na(labels) | !nzchar(labels)) & !is.na(values) & nzchar(values)
+    labels[fill] <- values[fill]
+  }
+  missing <- is.na(labels) | !nzchar(labels)
+  labels[missing] <- ids[missing]
+  labels
+}
+
 #' Plot module server for Lipid features
 #'
 #' @param id            module id
@@ -60,14 +74,6 @@ mod_plot_lipid_server <- function(
       hit  <- keys[keys %in% colnames(rd)]
       if (!length(hit)) stop("rowData(se) must contain a class column (class/lipid_class/subclass/ontology/Ontology etc.).")
       hit[1]
-    }
-    
-    .resolve_label_col <- function(se) {
-      rd <- as.data.frame(SummarizedExperiment::rowData(se))
-      cn <- colnames(rd)
-      cand <- c("Metabolite name", "Metabolite.name", "Metabolite", "Name")
-      hit  <- cand[cand %in% cn][1]
-      if (length(hit)) hit else cn[1]
     }
     
     .get_group_choices <- function(se) {
@@ -500,7 +506,10 @@ mod_plot_lipid_server <- function(
       cur <- isolate(input$molecule_id)
       sel <- if (!is.null(cur) && nzchar(cur) && cur %in% mol_ids) cur else (if (length(mol_ids)) mol_ids[1] else character(0))
       
-      updateSelectInput(session, "molecule_id", choices = mol_ids, selected = sel)
+      labels <- .lipid_molecule_labels(rd, mol_ids)
+      repeated <- duplicated(labels) | duplicated(labels, fromLast = TRUE)
+      labels[repeated] <- paste0(labels[repeated], " (", mol_ids[repeated], ")")
+      updateSelectInput(session, "molecule_id", choices = stats::setNames(mol_ids, labels), selected = sel)
     }, ignoreInit = TRUE)
     
     # Only settings used by the lower panels may invalidate those panels.
@@ -570,6 +579,9 @@ mod_plot_lipid_server <- function(
           median_width = adv$dot_median_width,
           median_color = adv$dot_median_color
         )
+      } else if (identical(input$plot_type, "bar")) {
+        fun <- get("plot_bar_se", mode = "function")
+        extra <- list()
       } else if (identical(input$plot_type, "box")) {
         fun  <- get("plot_box_se", mode = "function")
         extra <- list(
@@ -641,7 +653,8 @@ mod_plot_lipid_server <- function(
         ), extra)) +
           theme_lipidomics(plot_font, 0, plot_font, plot_font, plot_font + 1, strip_font) +
           ggplot2::theme(legend.position = "none") +
-          ggplot2::labs(title = paste0("Molecule: ", picked_mol), y = y_axis_label)
+          ggplot2::labs(title = paste0("Molecule: ", .lipid_molecule_labels(rd0, picked_mol)),
+                        y = y_axis_label)
         p_mol <- .apply_p_label_size(p_mol, p_label_font)
       }
       
@@ -1256,7 +1269,7 @@ details.cy-acc[open] > summary { border-bottom: 1px solid rgba(0,0,0,0.10); }
           shiny::radioButtons(
             ns("plot_type"),
             "Plot type",
-            choices  = c("dot", "box", "violin"),
+            choices  = c("dot", "box", "violin", "Bar chart" = "bar"),
             selected = "dot",
             inline   = TRUE
           ),

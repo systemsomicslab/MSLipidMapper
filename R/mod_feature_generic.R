@@ -196,6 +196,10 @@ mod_feature_generic_server <- function(
       unique(g)
     }
 
+    .get_shared_groups <- function() {
+      unique(c(.get_groups("lipid"), .get_groups("gene")))
+    }
+
     .get_split_choices_one <- function(se) {
       if (is.null(se)) return(character(0))
       cd <- as.data.frame(SummarizedExperiment::colData(se))
@@ -265,9 +269,8 @@ mod_feature_generic_server <- function(
 
     # ---- IMPORTANT: initialize palette_map early (before modal is opened) ---
     shiny::observe({
-      dataset <- rv$dataset %||% "lipid"
       adv     <- rv$adv
-      groups  <- .get_groups(dataset)
+      groups  <- .get_shared_groups()
 
       if (length(groups)) {
         adv$palette_map <- .merge_palette(groups, adv$palette_map)
@@ -282,7 +285,7 @@ mod_feature_generic_server <- function(
     })
 
     shiny::observe({
-      groups <- .get_groups(rv$dataset %||% "lipid")
+      groups <- .get_shared_groups()
       next_tbl <- .build_palette_table(groups, rv$adv, rv$pal_tbl)
       cur_tbl <- rv$pal_tbl
 
@@ -307,9 +310,18 @@ mod_feature_generic_server <- function(
     panel_settings <- function(panel) {
       if (identical(panel, "feat")) return(rv$adv)
       defaults <- .default_feature_adv()
+      if (identical(panel, "net")) {
+        defaults$plot_type <- "dot"
+        defaults$plot_font_size <- 25
+      }
       common_keys <- c("palette_map", "manual_order", "order_by", "decreasing")
       defaults[common_keys] <- rv$adv[common_keys]
-      utils::modifyList(defaults, rv$panel_styles[[panel]] %||% list())
+      style <- rv$panel_styles[[panel]] %||% list()
+      pairs <- style$manual_pairs
+      style$manual_pairs <- NULL
+      result <- utils::modifyList(defaults, style)
+      if (!is.null(pairs)) result$manual_pairs <- pairs
+      result
     }
 
     # Local live-update handler (from child modules or outer modules) ----------
@@ -336,43 +348,65 @@ mod_feature_generic_server <- function(
     # --- anti-freeze guard for picker <-> table sync
     syncing <- shiny::reactiveVal(FALSE)
 
-    output$adv_ref_ui <- shiny::renderUI({
-      shiny::req((rv$adv$comp_mode %||% "ref") == "ref")
+    manual_pairs_draft <- shiny::reactiveVal(
+      data.frame(group1 = character(), group2 = character(), stringsAsFactors = FALSE))
+
+    pair_sequence <- 0L
+
+    read_manual_pairs <- function() {
+      pairs <- manual_pairs_draft()
+      for (id in rownames(pairs)) {
+        pairs[id, "group1"] <- input[[paste0("adv_pair_a_", id)]] %||% pairs[id, "group1"]
+        pairs[id, "group2"] <- input[[paste0("adv_pair_b_", id)]] %||% pairs[id, "group2"]
+      }
+      pairs
+    }
+
+    output$adv_pair_list <- shiny::renderUI({
+      pairs <- manual_pairs_draft()
       groups <- .get_groups(rv$dataset)
-      shiny::selectInput(
-        ns("adv_ref_group"),
-        "Reference group",
-        choices  = groups,
-        selected = if ((rv$adv$ref_group %||% "") %in% groups) rv$adv$ref_group else (groups[1] %||% "")
-      )
-    })
-
-    output$adv_pairs_ui <- shiny::renderUI({
-      shiny::req((rv$adv$comp_mode %||% "ref") == "manual")
-      df <- rv$adv$manual_pairs
-      txt <- ""
-      if (!is.null(df) && nrow(df)) {
-        txt <- paste(
-          apply(df, 1L, function(z) paste0(z[1], "\t", z[2])),
-          collapse = "\n"
+      if (!length(groups)) groups <- .get_shared_groups()
+      if (!nrow(pairs)) {
+        return(shiny::helpText("Click Add pair to add comparison group selectors."))
+      }
+      shiny::tagList(lapply(rownames(pairs), function(id) {
+        shiny::div(
+          style = "display:flex;align-items:flex-end;gap:16px;margin-bottom:12px;",
+          shiny::div(style = "flex:1;min-width:0;",
+            shiny::selectInput(ns(paste0("adv_pair_a_", id)), "Group 1",
+              choices = groups, selected = pairs[id, "group1"])),
+          shiny::div(style = "flex:1;min-width:0;",
+            shiny::selectInput(ns(paste0("adv_pair_b_", id)), "Group 2",
+              choices = groups, selected = pairs[id, "group2"])),
+          shiny::tags$button(
+            type = "button", class = "btn btn-default btn-sm",
+            style = "margin-bottom:15px;",
+            onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority:'event'});",
+              ns("adv_pair_remove"), id),
+            "Remove"
+          )
         )
-      }
-      shiny::textAreaInput(
-        ns("adv_pairs_txt"),
-        "Manual comparisons (one pair per line: group1\\tgroup2)",
-        value = txt,
-        rows  = 5,
-        width = "100%"
-      )
+      }))
     })
 
-    shiny::observeEvent(input$adv_comp_mode, {
-      mode <- input$adv_comp_mode %||% "ref"
-      if (!identical(rv$adv$comp_mode %||% "ref", mode)) {
-        adv <- rv$adv
-        adv$comp_mode <- mode
-        rv$adv <- adv
+    shiny::observeEvent(input$adv_pair_add, {
+      groups <- .get_groups(rv$dataset)
+      if (!length(groups)) groups <- .get_shared_groups()
+      if (length(groups) < 2L) {
+        shiny::showNotification("At least two groups are needed.", type = "warning")
+        return()
       }
+      pairs <- read_manual_pairs()
+      pair_sequence <<- pair_sequence + 1L
+      row <- data.frame(group1 = groups[1], group2 = groups[2],
+        row.names = as.character(pair_sequence), stringsAsFactors = FALSE)
+      manual_pairs_draft(rbind(pairs, row))
+    }, ignoreInit = TRUE)
+
+    shiny::observeEvent(input$adv_pair_remove, {
+      pairs <- read_manual_pairs()
+      id <- as.character(input$adv_pair_remove)
+      manual_pairs_draft(pairs[!rownames(pairs) %in% id, , drop = FALSE])
     }, ignoreInit = TRUE)
 
     output$adv_color_pickers <- shiny::renderUI({
@@ -452,12 +486,13 @@ mod_feature_generic_server <- function(
       panel <- rv$modal_panel
       adv <- panel_settings(panel)
       groups <- .get_groups(rv$dataset)
+      if (!length(groups)) groups <- .get_shared_groups()
       split_choices <- .get_split_choices()
       sel_split <- adv$facet_var %||% ""
       if (nzchar(sel_split) && !sel_split %in% split_choices) sel_split <- ""
       sel_split_ui <- if (nzchar(sel_split)) sel_split else .NO_SPLIT_CHOICE
 
-      rv$pal_tbl <- .build_palette_table(groups, adv, rv$pal_tbl)
+      rv$pal_tbl <- .build_palette_table(.get_shared_groups(), adv, rv$pal_tbl)
 
       if (!common && !panel %in% c("feat", "net")) {
         panel_label <- c(pca = "PCA", oplsda = "OPLS-DA", hm = "Heatmap", cor = "Correlation", volcano = "Volcano", enrich = "Enrichment", decoupled = "Acyl chain analysis")[[panel]]
@@ -486,7 +521,12 @@ mod_feature_generic_server <- function(
           id = ns("adv_tabs"),
           selected = if (common) "Colors / order" else "Plot styling",
 
-          if (!common) shiny::tabPanel("Layout / display", shiny::div(`data-mslm-figure-target` = panel)),
+          if (!common) shiny::tabPanel("Layout / display",
+            if (panel == "net") shiny::radioButtons(
+              ns("adv_pathway_plot_type"), "Projected plot type",
+              choices = c("Dot" = "dot", "Violin" = "violin", "Box" = "box", "Bar chart" = "bar"),
+              selected = adv$plot_type, inline = TRUE
+            ) else shiny::div(`data-mslm-figure-target` = panel)),
 
           if (common) shiny::tabPanel(
             "Colors / order",
@@ -529,8 +569,17 @@ mod_feature_generic_server <- function(
               selected = adv$comp_mode,
               inline   = TRUE
             ),
-            shiny::uiOutput(ns("adv_ref_ui")),
-            shiny::uiOutput(ns("adv_pairs_ui"))
+            shiny::conditionalPanel(
+              condition = "input.adv_comp_mode === 'ref'", ns = ns,
+              shiny::selectInput(ns("adv_ref_group"), "Reference group",
+                choices = groups,
+                selected = if (adv$ref_group %in% groups) adv$ref_group else head(groups, 1))
+            ),
+            shiny::conditionalPanel(
+              condition = "input.adv_comp_mode === 'manual'", ns = ns,
+              shiny::actionButton(ns("adv_pair_add"), "Add pair"),
+              shiny::uiOutput(ns("adv_pair_list"))
+            )
           ),
 
           if (!common) shiny::tabPanel(
@@ -655,6 +704,9 @@ mod_feature_generic_server <- function(
         return(invisible(NULL))
       }
       adv <- panel_settings(rv$modal_panel)
+      if (identical(rv$modal_panel, "net")) {
+        adv$plot_type <- input$adv_pathway_plot_type %||% adv$plot_type
+      }
       if (rv$modal_panel %in% c("cor", "volcano", "decoupled")) {
         size <- suppressWarnings(as.numeric(input$adv_plot_font_size %||% 12))
         if (length(size) != 1L || !is.finite(size) || size < 6) size <- 12
@@ -683,28 +735,14 @@ mod_feature_generic_server <- function(
       adv$p_label_font_size <- suppressWarnings(as.numeric(input$adv_p_label_font_size %||% 3.5))
       if (!is.finite(adv$p_label_font_size) || adv$p_label_font_size <= 0) adv$p_label_font_size <- 3.5
       adv$comp_mode <- input$adv_comp_mode %||% "ref"
-      adv$ref_group <- input$adv_ref_group %||% ""
+      adv$ref_group <- input$adv_ref_group %||% adv$ref_group
 
-      # Manual pairs (tab-separated, ignore empty lines)
-      txt <- input$adv_pairs_txt %||% ""
-      txt <- trimws(txt)
-      if (nzchar(txt)) {
-        rows <- strsplit(txt, "\n", fixed = TRUE)[[1]]
-        rows <- rows[nzchar(trimws(rows))]
-        parts <- strsplit(rows, "\t", fixed = TRUE)
-        dfp <- do.call(rbind, lapply(parts, function(p) {
-          p <- c(p, NA, NA)
-          data.frame(
-            group1 = trimws(p[1]),
-            group2 = trimws(p[2]),
-            stringsAsFactors = FALSE
-          )
-        }))
-        dfp <- dfp[nzchar(dfp$group1) & nzchar(dfp$group2), , drop = FALSE]
-        adv$manual_pairs <- if (nrow(dfp)) dfp else data.frame(group1 = NA_character_, group2 = NA_character_, stringsAsFactors = FALSE)
-      } else {
-        adv$manual_pairs <- data.frame(group1 = NA_character_, group2 = NA_character_, stringsAsFactors = FALSE)
+      pairs <- read_manual_pairs()
+      if (identical(adv$comp_mode, "manual") && any(pairs$group1 == pairs$group2)) {
+        shiny::showNotification("Choose two different groups in each comparison.", type = "warning")
+        return()
       }
+      adv$manual_pairs <- pairs
 
       # Dot
       plot_font_in <- suppressWarnings(as.numeric(input$adv_plot_font_size))
@@ -767,6 +805,14 @@ mod_feature_generic_server <- function(
       if (!is.null(dataset)) rv$dataset <- as.character(dataset)
       rv$modal_scope <- scope
       rv$modal_panel <- panel
+      pairs <- panel_settings(panel)$manual_pairs
+      pairs <- pairs[stats::complete.cases(pairs), , drop = FALSE]
+      pairs <- pairs[nzchar(pairs$group1) & nzchar(pairs$group2), , drop = FALSE]
+      if (nrow(pairs)) {
+        rownames(pairs) <- as.character(pair_sequence + seq_len(nrow(pairs)))
+        pair_sequence <<- pair_sequence + nrow(pairs)
+      }
+      manual_pairs_draft(pairs)
       shiny::showModal(feature_adv_modal())
       invisible(NULL)
     }
