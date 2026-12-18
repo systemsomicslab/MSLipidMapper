@@ -2,20 +2,20 @@
 .mslm_prepare_pathway_data <- function(input, analysis, input_format, lipidomics_path,
     acyl_chains = NULL, acyl_match = NULL, resolve_path = function(x, ...) x) {
   if (identical(input_format, "msdial")) {
-    annotation_cols <- input$annotation_cols %||% 1:35
+    annotation_cols <- input$annotation_cols
     if (length(annotation_cols) == 1L && is.character(annotation_cols) && grepl("^[0-9]+:[0-9]+$", annotation_cols)) {
       bounds <- as.integer(strsplit(annotation_cols, ":", fixed = TRUE)[[1]])
       annotation_cols <- seq.int(bounds[1], bounds[2])
     }
-    annotation_cols <- as.integer(unlist(annotation_cols))
-    if (!length(annotation_cols) || anyNA(annotation_cols) || any(annotation_cols < 1L)) {
+    if (!is.null(annotation_cols)) annotation_cols <- as.integer(unlist(annotation_cols))
+    if (!is.null(annotation_cols) && (!length(annotation_cols) || anyNA(annotation_cols) || any(annotation_cols < 1L))) {
       stop("input.annotation_cols must be positive column numbers.", call. = FALSE)
     }
     se <- load_lipidomics_se(
       lipidomics_path,
       annotation_cols = annotation_cols,
-      header_rows = as.integer(input$header_rows %||% 5L),
-      data_start_row = as.integer(input$data_start_row %||% 6L)
+      header_rows = if (!is.null(input$header_rows)) as.integer(input$header_rows),
+      data_start_row = if (!is.null(input$data_start_row)) as.integer(input$data_start_row)
     )
   } else {
     identifier <- tolower(as.character(input$identifier %||% "name"))[1]

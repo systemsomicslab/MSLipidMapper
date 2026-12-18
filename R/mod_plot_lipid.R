@@ -1229,7 +1229,7 @@ details.cy-acc > summary:before { content: '' !important; }
 
 /* optional: custom chevron */
 details.cy-acc > summary:after {
-  content: '▸';
+  content: '\\25B8';
   display: inline-block;
   margin-left: 8px;
   opacity: 0.7;

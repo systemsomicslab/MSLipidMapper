@@ -294,58 +294,14 @@ suppressPackageStartupMessages({
 # ============================================================
 # Minimal preflight check for an MS-DIAL alignment CSV
 # ============================================================
-.check_msdial_csv <- function(path, annotation_cols = 1:35, header_rows = 5, data_start_row = 6) {
-  out <- list(ok = TRUE, reasons = character())
-
-  hdr <- try(
-    utils::read.csv(path, header = FALSE, nrows = header_rows, check.names = FALSE),
-    silent = TRUE
-  )
-  if (inherits(hdr, "try-error")) {
-    out$ok <- FALSE
-    out$reasons <- c(out$reasons, "Cannot read the file (CSV parse failed).")
-    return(out)
-  }
-  if (nrow(hdr) < header_rows) {
-    out$ok <- FALSE
-    out$reasons <- c(out$reasons, sprintf("Header rows < %d.", header_rows))
-    return(out)
-  }
-
-  true_colnames <- as.character(unlist(hdr[header_rows, ]))
-  if (!any(nzchar(true_colnames))) {
-    out$ok <- FALSE
-    out$reasons <- c(out$reasons, "Header row appears empty (no column names detected).")
-  }
-
-  required_cols <- c("Metabolite name", "Average Rt(min)", "Average Mz", "Adduct type", "Alignment ID")
-  missing <- setdiff(required_cols, true_colnames)
-  if (length(missing) > 0) {
-    out$ok <- FALSE
-    out$reasons <- c(out$reasons, paste("Missing required columns:", paste(missing, collapse = ", ")))
-  }
-
-  if (max(annotation_cols) >= length(true_colnames)) {
-    out$ok <- FALSE
-    out$reasons <- c(out$reasons, "annotation_cols range exceeds number of columns.")
-  }
-
-  body_row <- try(
-    utils::read.csv(path, header = FALSE, skip = data_start_row - 1, nrows = 1, check.names = FALSE),
-    silent = TRUE
-  )
-  if (!inherits(body_row, "try-error")) {
-    first_assay_col <- max(annotation_cols) + 1
-    if (first_assay_col <= ncol(body_row)) {
-      v <- suppressWarnings(as.numeric(body_row[[first_assay_col]]))
-      if (is.na(v)) {
-        out$ok <- FALSE
-        out$reasons <- c(out$reasons, "First assay column is not numeric at data_start_row.")
-      }
-    }
-  }
-
-  out
+.check_msdial_csv <- function(path, annotation_cols = NULL, header_rows = NULL, data_start_row = NULL) {
+  tryCatch({
+    layout <- .detect_msdial_layout(path, annotation_cols, header_rows, data_start_row)
+    required <- c("Metabolite name", "Average Rt(min)", "Average Mz", "Adduct type", "Alignment ID")
+    missing <- setdiff(required, layout$column_names[layout$annotation_cols])
+    if (length(missing)) stop("Missing required columns: ", paste(missing, collapse = ", "))
+    list(ok = TRUE, reasons = character(), layout = layout)
+  }, error = function(e) list(ok = FALSE, reasons = conditionMessage(e)))
 }
 
 # ---------------- UI ----------------
@@ -865,7 +821,7 @@ mod_upload_server <- function(id) {
 
       path <- input$file$datapath
 
-      chk <- .check_msdial_csv(path, annotation_cols = 1:35, header_rows = 5, data_start_row = 6)
+      chk <- .check_msdial_csv(path)
       if (!isTRUE(chk$ok)) {
         shiny::showModal(
           shiny::modalDialog(
@@ -874,19 +830,14 @@ mod_upload_server <- function(id) {
             footer = shiny::modalButton("OK"),
             shiny::p("This file does not look like an MS-DIAL alignment table with the expected format."),
             shiny::hr(),
-            shiny::p("Please check the file format.")
+            shiny::p(chk$reasons)
           )
         )
         return(invisible(NULL))
       }
 
       se <- try(
-        load_lipidomics_se(
-          csv_path        = path,
-          annotation_cols = 1:35,
-          header_rows     = 5,
-          data_start_row  = 6
-        ),
+        .read_msdial_se(path, chk$layout),
         silent = TRUE
       )
 
@@ -912,6 +863,11 @@ mod_upload_server <- function(id) {
       cd <- as.data.frame(SummarizedExperiment::colData(se))
       if (!"sample_id" %in% names(cd)) cd$sample_id <- rownames(cd)
       if (!"class" %in% names(cd)) cd$class <- NA_character_
+
+      shiny::showNotification(sprintf(
+        "MS-DIAL: %d annotation columns, %d samples, %d classes, %d summary columns excluded.",
+        length(chk$layout$annotation_cols), ncol(se), length(unique(cd$class)),
+        length(chk$layout$summary_cols)), duration = 10)
 
       default_off <- c("Blank", "Quality control", "QC")
       cd$use <- !(cd$class %in% default_off)
