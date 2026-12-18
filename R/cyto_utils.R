@@ -403,6 +403,45 @@ aggregate_to_class_se <- function(se, fun = c("sum","mean","median"), assay_name
   se[keep, , drop = FALSE]
 }
 
+# ---- Plot fun resolution -----------------------------------------------------
+get_plot_fun <- function(plot_type){
+  plot_type <- match.arg(plot_type, c("dot","violin","box","bar"))
+  if (plot_type == "bar") return(get("plot_bar_se", inherits = TRUE))
+  if (plot_type == "dot"    && exists("plot_dot_se", inherits = TRUE))    return(get("plot_dot_se", inherits=TRUE))
+  if (plot_type == "violin" && exists("plot_violin_se", inherits = TRUE)) return(get("plot_violin_se", inherits=TRUE))
+  if (plot_type == "box"    && exists("plot_box_se", inherits = TRUE))    return(get("plot_box_se", inherits=TRUE))
+  
+  # fallback: basic dot plot
+  function(se, feature_id, x_var="class", x_order=NULL, palette=NULL, ...) {
+    se_cls <- aggregate_to_class_se(se, "sum")
+    A <- as.matrix(SummarizedExperiment::assay(se_cls, 1))
+    if (!feature_id %in% rownames(A)) {
+      ggplot2::ggplot() + ggplot2::annotate("text", x=0, y=0, label=paste("No data:", feature_id)) + ggplot2::theme_void()
+    } else {
+      df <- data.frame(value = as.numeric(A[feature_id, ]), sample = colnames(A))
+      cd <- as.data.frame(SummarizedExperiment::colData(se_cls))
+      df$group <- cd[["class"]] %||% cd[["Class"]] %||% "G"
+      
+      if (!is.null(x_order) && length(x_order)) {
+        df$group <- factor(as.character(df$group), levels = x_order)
+      } else {
+        df$group <- as.factor(df$group)
+      }
+      
+      p <- ggplot2::ggplot(df, ggplot2::aes(x = group, y = value, color = group)) +
+        ggplot2::geom_point(position = ggplot2::position_jitter(width = 0.15), alpha = 0.85) +
+        ggplot2::stat_summary(fun = stats::median, geom = "crossbar", width = 0.6, fatten = 0.8) +
+        ggplot2::theme_classic(base_size = 12) +
+        ggplot2::labs(x = "Class", y = "Abundance", title = paste("Class:", feature_id))
+      
+      if (!is.null(palette) && length(palette)) {
+        p <- p + ggplot2::scale_color_manual(values = palette, drop = FALSE)
+      }
+      p
+    }
+  }
+}
+
 # ---- Style/palette helpers ---------------------------------------------------
 .default_palette <- function(n) {
   hues <- seq(15, 375, length.out = n + 1)
