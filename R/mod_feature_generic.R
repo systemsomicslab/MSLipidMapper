@@ -313,6 +313,7 @@ mod_feature_generic_server <- function(
       if (identical(panel, "net")) {
         defaults$plot_type <- "dot"
         defaults$plot_font_size <- 25
+        defaults$x_axis_font_size <- 16
       }
       common_keys <- c("palette_map", "manual_order", "order_by", "decreasing")
       defaults[common_keys] <- rv$adv[common_keys]
@@ -609,6 +610,14 @@ mod_feature_generic_server <- function(
                 )
               )
             ),
+            if (panel == "net") shiny::fluidRow(
+              shiny::column(4, shiny::numericInput(ns("adv_x_axis_font_size"),
+                "X-axis labels (classes)", value = adv$x_axis_font_size %||% adv$plot_font_size,
+                min = 6, max = 30, step = 1)),
+              shiny::column(4, shiny::numericInput(ns("adv_y_axis_font_size"),
+                "Y-axis tick labels", value = adv$y_axis_font_size %||% adv$plot_font_size,
+                min = 6, max = 30, step = 1))
+            ),
             shiny::br(),
             shiny::fluidRow(
               shiny::column(
@@ -748,6 +757,10 @@ mod_feature_generic_server <- function(
       plot_font_in <- suppressWarnings(as.numeric(input$adv_plot_font_size))
       if (!is.finite(plot_font_in) || plot_font_in < 6) plot_font_in <- 12
       adv$plot_font_size <- plot_font_in
+      if (identical(rv$modal_panel, "net")) {
+        adv$x_axis_font_size <- .safe_plot_font_size(input$adv_x_axis_font_size, plot_font_in)
+        adv$y_axis_font_size <- .safe_plot_font_size(input$adv_y_axis_font_size, plot_font_in)
+      }
       strip_font_in <- suppressWarnings(as.numeric(input$adv_strip_font_size))
       if (!is.finite(strip_font_in) || strip_font_in < 6) strip_font_in <- plot_font_in
       adv$strip_font_size <- strip_font_in

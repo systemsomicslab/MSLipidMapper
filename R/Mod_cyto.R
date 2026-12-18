@@ -145,7 +145,6 @@ mod_cyto_ui <- function(id) {
           shiny::uiOutput(ns("diff_legend"), inline = TRUE)),
         shiny::div(class = "mslm-toolbar-spacer"),
         shiny::actionButton(ns("map_local_svgs"), "Pathway Mapping", class = "btn-primary btn-sm"),
-        shiny::actionButton(ns("scan_acyl"), "Suggest acyl projections (experimental)", class = "btn-sm"),
         shiny::tags$details(class = "mslm-pathway-save",
           shiny::tags$summary("Save"),
           shiny::div(class = "mslm-save-menu",
@@ -268,7 +267,6 @@ mod_cyto_server <- function(id,
     examples_loaded <- FALSE
     project_loaded <- reactiveVal(FALSE)
     projection_state <- reactiveValues(map = list())
-    acyl_overlay <- reactiveVal(NULL)
     last_multiomics <- FALSE
     enrichment_enabled <- reactiveVal(FALSE)
 
@@ -321,7 +319,6 @@ mod_cyto_server <- function(id,
         return()
       }
       applied_settings(next_settings)
-      acyl_overlay(NULL)
       shiny::updateCheckboxInput(session, "diff_borders_enabled", value = FALSE)
       .invalidate_projection()
       if (!is.null(target)) rv_selected(target)
@@ -360,14 +357,13 @@ mod_cyto_server <- function(id,
           if (mapped) "Projected" else "Not projected - run Pathway Mapping"))
     })
     output$diff_legend <- renderUI({
-      interaction <- .acyl_overlay_active() && isTRUE(acyl_overlay()$interaction)
       shiny::tags$span(class = "mslm-significance-legend",
-        shiny::tags$span(style = "color:#ef4444", if (interaction) "\u25cf Positive interaction" else "\u25cf Increase"),
-        shiny::tags$span(style = "color:#3b82f6", if (interaction) "\u25cf Negative interaction" else "\u25cf Decrease"),
+        shiny::tags$span(style = "color:#ef4444", "\u25cf Increase"),
+        shiny::tags$span(style = "color:#3b82f6", "\u25cf Decrease"),
         shiny::tags$span(style = "color:#687887", "\u25cf Other / untested"),
         shiny::tags$span(paste0(
-          if (interaction) "Acyl interaction · Welch BH" else paste0(.cfg("diff_method"), " · ",
-            if (.acyl_overlay_active()) "Subset scan BH" else if (isTRUE(.cfg("diff_use_padj"))) "FDR" else "p"),
+          paste0(.cfg("diff_method"), " · ",
+            if (isTRUE(.cfg("diff_use_padj"))) "FDR" else "p"),
           " \u2264 ", .cfg("diff_alpha"))))
     })
 
@@ -950,8 +946,7 @@ mod_cyto_server <- function(id,
     }
 
     observeEvent(list(input$apply_diff_borders, input$diff_borders_enabled,
-                      rv_selected(), applied_settings(), se_group_ref(), projection_state$map,
-                      .acyl_overlay_active()), {
+                      rv_selected(), applied_settings(), se_group_ref(), projection_state$map), {
       req(isTRUE(input$diff_borders_enabled))
       id <- rv_selected()
       req(id)
@@ -974,12 +969,6 @@ mod_cyto_server <- function(id,
 
       use_padj <- isTRUE(.cfg("diff_use_padj"))
 
-      if (.acyl_overlay_active()) {
-        payload <- .border_items_from_stats(el, acyl_overlay()$stats, alpha = alpha)
-        rv_diff_border$map[[id]] <- payload
-        session$sendCustomMessage("cy_set_node_borders", c(list(container_id = container_id), payload))
-        return()
-      }
 
       se_lipid <- tryCatch(se_lipid_effective(), error = function(e) NULL)
       se_tx <- if (!is.null(se_tx_reactive)) tryCatch(se_tx_reactive(), error = function(e) NULL) else NULL
@@ -1419,358 +1408,6 @@ mod_cyto_server <- function(id,
 
     shiny::outputOptions(output, "chain_filter_ui", suspendWhenHidden = FALSE)
 
-    acyl_scan <- reactiveVal(NULL)
-    acyl_molecules <- reactiveVal(NULL)
-    acyl_interactions <- reactiveVal(NULL)
-    acyl_projection_request <- reactiveVal(0L)
-    observeEvent(input$scan_acyl, {
-      if (is.null(se_lipid_reactive()) || !length(rv_nets$map)) {
-        showNotification("Load lipid data and a pathway first.", type = "message")
-        return()
-      }
-      acyl_scan(NULL)
-      acyl_molecules(NULL)
-      acyl_interactions(NULL)
-      shiny::showModal(shiny::modalDialog(
-        title = "Acyl projection suggestions (experimental)", size = "l", easyClose = TRUE,
-        shiny::helpText("Ranks loaded pathways by mapped lipid classes, then compares single acyl chains and pairs containing either chain. Pairs use the 20 chains with the broadest class coverage. Repeated nodes for the same class count once."),
-        shiny::helpText("Retention is relative to the unfiltered data for each pathway. Significance uses the applied groups, aggregation, test and alpha, with BH correction across tested subsets and classes. Results are exploratory."),
-        shiny::helpText(paste0("Applied comparison: ", .cfg("diff_group_b"), " / ", .cfg("diff_group_a"),
-                               " (", .cfg("agg_fun"), ", ", .cfg("diff_method"), ", alpha ", .cfg("diff_alpha"), ")")),
-        shiny::actionButton(ns("run_acyl_interactions"), "Find chain-specific projections", class = "btn-primary"),
-        shiny::uiOutput(ns("acyl_interaction_view")),
-        shiny::tags$hr(),
-        shiny::numericInput(ns("acyl_retention"), "Minimum class retention (%)", 50, min = 0, max = 100),
-        shiny::actionButton(ns("run_acyl_scan"), "Find projection settings", class = "btn-primary"),
-        shiny::uiOutput(ns("acyl_scan_view")),
-        shiny::tags$details(
-          shiny::tags$summary("Inspect individual molecules"),
-          shiny::actionButton(ns("find_acyl_molecules"), "Find molecular candidates"),
-          shiny::uiOutput(ns("acyl_molecule_view")))))
-    })
-
-    .acyl_scan_context <- reactive({
-      req(se_lipid_reactive(), length(rv_nets$map))
-      list(se = se_lipid_reactive(),
-           pathways = lapply(rv_nets$map, function(info) {
-             nodes <- info$elements_work$nodes
-             lipid_nodes <- Filter(function(node) !nzchar(trimws(node$data$Ensembl_ID %||% "")), nodes)
-             list(name = info$name, classes = .extract_net_keys(list(nodes = lipid_nodes))$class)
-           }),
-           groups = c(.cfg("diff_group_a"), .cfg("diff_group_b")),
-           group_col = .selected_group_col(), agg = .cfg("agg_fun"),
-           method = .cfg("diff_method"), alpha = .cfg("diff_alpha"),
-           use_padj = isTRUE(.cfg("diff_use_padj")), scale = .cfg("fc_scale"))
-    })
-
-    .acyl_comparison_indices <- function(context) {
-      groups <- context$groups
-      if (length(groups) != 2L || any(!nzchar(groups)) || anyDuplicated(groups)) {
-        stop("Apply two different comparison groups first.")
-      }
-      indices <- .idx_from_se(context$se, groups[[1]], groups[[2]], context$group_col)
-      if (min(lengths(indices)) < 2L) stop("Each group needs at least two samples.")
-      indices
-    }
-
-    observeEvent(input$run_acyl_interactions, {
-      acyl_interactions(NULL)
-      context <- .acyl_scan_context()
-      result <- tryCatch(shiny::withProgress(message = "Testing chain-specific effects", {
-        .scan_acyl_interactions(context$se, .acyl_comparison_indices(context), context$scale)
-      }), error = function(e) {
-        showNotification(conditionMessage(e), type = "error")
-        NULL
-      })
-      if (!is.null(result)) acyl_interactions(list(context = context, result = result))
-    })
-
-    output$acyl_interaction_view <- renderUI({
-      scan <- acyl_interactions()
-      if (is.null(scan)) return(NULL)
-      if (!identical(scan$context, .acyl_scan_context())) {
-        return(shiny::helpText("Settings or data changed. Run the chain-specific scan again."))
-      }
-      result <- scan$result
-      if (!nrow(result)) return(shiny::helpText("No within-class chain contrasts could be tested."))
-      mapped <- which(result$Class %in% unlist(lapply(scan$context$pathways, function(x) x$classes)))
-      labels <- paste(result$Class[mapped], result$Acyl[mapped],
-                      ifelse(result$FDR[mapped] <= scan$context$alpha, "· supported", "· exploratory"))
-      shiny::tagList(
-        shiny::tags$h4("Chain-specific group effects"),
-        shiny::helpText(paste0("Effects are ", scan$context$groups[[2]], " minus ", scan$context$groups[[1]],
-          " on the log2 scale. Welch tests compare within-sample differences, with BH across all class/chain tests. ",
-          if (identical(scan$context$scale, "abundance")) "Positive abundances are log2 transformed. " else "The assay is treated as already log2 transformed. ",
-          "Only molecules with complete measurements in both groups are used. Showing the top 20 tests.")),
-        shiny::div(class = "table-responsive", shiny::tableOutput(ns("acyl_interaction_table"))),
-        if (length(mapped)) shiny::tagList(
-          shiny::selectizeInput(ns("acyl_interaction_choice"), "Class and chain to project",
-                                choices = stats::setNames(mapped, labels)),
-          shiny::uiOutput(ns("acyl_interaction_projection")))
-        else shiny::helpText("The tested classes do not map to the loaded pathways."))
-    })
-
-    output$acyl_interaction_table <- renderTable({
-      scan <- acyl_interactions()
-      req(scan, nrow(scan$result))
-      result <- utils::head(scan$result, 20L)
-      result$P <- format(result$P, digits = 3, scientific = TRUE)
-      result$FDR <- format(result$FDR, digits = 3, scientific = TRUE)
-      result
-    }, digits = 2)
-
-    acyl_interaction_selection <- reactive({
-      scan <- acyl_interactions()
-      req(scan, identical(scan$context, .acyl_scan_context()))
-      index <- suppressWarnings(as.integer(input$acyl_interaction_choice))
-      req(length(index) == 1L, index %in% seq_len(nrow(scan$result)))
-      row <- scan$result[index, , drop = FALSE]
-      pathways <- Filter(function(pathway) row$Class %in% pathway$classes, scan$context$pathways)
-      list(context = scan$context, row = row, pathways = pathways)
-    })
-
-    output$acyl_interaction_projection <- renderUI({
-      choice <- acyl_interaction_selection()
-      req(length(choice$pathways))
-      row <- choice$row
-      shiny::tagList(
-        shiny::helpText(sprintf("With chain %+.2f (%d molecules), without %+.2f (%d). Difference %+.2f, 95%% CI [%.2f, %.2f], FDR %.3g.",
-          row$With, row$With_n, row$Without, row$Without_n, row$Interaction, row$Lower, row$Upper, row$FDR)),
-        shiny::selectInput(ns("acyl_interaction_pathway"), "Pathway",
-          choices = stats::setNames(names(choice$pathways), vapply(choice$pathways, function(x) x$name, character(1)))),
-        shiny::uiOutput(ns("acyl_interaction_retention")),
-        shiny::actionButton(ns("apply_acyl_interaction"), "Apply chain-specific projection"))
-    })
-
-    output$acyl_interaction_retention <- renderUI({
-      choice <- acyl_interaction_selection()
-      id <- input$acyl_interaction_pathway
-      req(id %in% names(choice$pathways))
-      se <- choice$context$se
-      classes <- choice$pathways[[id]]$classes
-      before <- length(intersect(classes, get_valid_classes_from_se(se)))
-      filtered <- .filter_lipid_se_by_chains(se, choice$row$Acyl)
-      after <- length(intersect(classes, get_valid_classes_from_se(filtered)))
-      shiny::helpText(sprintf("Mapping retained: %d / %d classes (%.1f%%).", after, before, 100 * after / before))
-    })
-
-    observeEvent(input$apply_acyl_interaction, {
-      choice <- acyl_interaction_selection()
-      row <- choice$row
-      id <- input$acyl_interaction_pathway
-      req(id %in% names(choice$pathways))
-      stats <- stats::setNames(list(list(p = row$FDR, lfc = row$Interaction)), paste0("CLASS__", row$Class))
-      .project_acyl_filter(id, row$Acyl, choice$context, stats, interaction = TRUE)
-    })
-
-    observeEvent(input$find_acyl_molecules, {
-      acyl_molecules(NULL)
-      context <- .acyl_scan_context()
-      candidates <- tryCatch(shiny::withProgress(message = "Testing lipid molecules", {
-        .acyl_molecule_candidates(context$se, context$groups, .acyl_comparison_indices(context),
-          function(a, b) .test_two_group(a, b, context$method, direction_only = TRUE),
-          context$alpha, context$use_padj)
-      }), error = function(e) {
-        showNotification(conditionMessage(e), type = "error")
-        NULL
-      })
-      if (!is.null(candidates)) acyl_molecules(list(context = context, candidates = candidates))
-    })
-
-    output$acyl_molecule_view <- renderUI({
-      scan <- acyl_molecules()
-      if (is.null(scan)) return(NULL)
-      if (!identical(scan$context, .acyl_scan_context())) {
-        return(shiny::helpText("Settings or data changed. Find molecular candidates again."))
-      }
-      threshold <- if (scan$context$use_padj) "BH FDR" else "unadjusted p"
-      shiny::tagList(
-        shiny::tags$h4("Suggested lipid molecules"),
-        shiny::helpText(paste0("Each molecule is tested separately. Higher identifies the group with the larger mean. Statistical support requires ",
-                               threshold, " ≤ ", scan$context$alpha, ".")),
-        if (!nrow(scan$candidates)) shiny::helpText("No testable acyl-annotated molecules showed a mean difference.")
-        else shiny::tagList(
-          shiny::selectInput(ns("acyl_molecule_class"), "Lipid class",
-                             choices = c("All classes" = "", sort(unique(scan$candidates$Class)))),
-          shiny::selectInput(ns("acyl_molecule_group"), "Higher in",
-                             choices = c("Either group" = "", scan$context$groups)),
-          shiny::checkboxInput(ns("acyl_molecule_supported"), "Only show molecules that meet the statistical threshold", FALSE),
-          shiny::uiOutput(ns("acyl_molecule_summary")),
-          shiny::helpText("Up to 20 candidates, ordered by FDR and p-value."),
-          shiny::div(class = "table-responsive", shiny::tableOutput(ns("acyl_molecule_table")))))
-    })
-
-    acyl_molecule_selection <- reactive({
-      candidates <- acyl_molecules()$candidates
-      req(nrow(candidates))
-      lipid_class <- input$acyl_molecule_class %||% ""
-      if (nzchar(lipid_class)) candidates <- candidates[candidates$Class == lipid_class, , drop = FALSE]
-      higher <- input$acyl_molecule_group %||% ""
-      if (nzchar(higher)) candidates <- candidates[candidates$Higher == higher, , drop = FALSE]
-      if (isTRUE(input$acyl_molecule_supported)) candidates <- candidates[candidates$passes, , drop = FALSE]
-      candidates
-    })
-
-    output$acyl_molecule_summary <- renderUI({
-      candidates <- acyl_molecule_selection()
-      if (!nrow(candidates)) return(shiny::helpText("No candidates match the selected class and group."))
-      summary <- unique(candidates[c("Class", "Carbon", "Higher", "passes")])
-      summary <- utils::head(summary, 5L)
-      shiny::tags$ul(lapply(seq_len(nrow(summary)), function(i) {
-        evidence <- if (summary$passes[[i]]) " (meets threshold)" else " (direction only)"
-        shiny::tags$li(paste0(paste(summary$Class[[i]], summary$Carbon[[i]], "higher in", summary$Higher[[i]]),
-                              evidence))
-      }))
-    })
-
-    output$acyl_molecule_table <- renderTable({
-      candidates <- utils::head(acyl_molecule_selection(), 20L)
-      candidates$P <- format(candidates$P, digits = 3, scientific = TRUE)
-      candidates$FDR <- format(candidates$FDR, digits = 3, scientific = TRUE)
-      candidates$Evidence <- ifelse(candidates$passes, "Meets threshold", "Direction only")
-      candidates$passes <- NULL
-      candidates
-    })
-
-    observeEvent(input$run_acyl_scan, {
-      acyl_scan(NULL)
-      context <- .acyl_scan_context()
-      threshold <- input$acyl_retention
-      if (length(threshold) != 1L || !is.finite(threshold) || threshold < 0 || threshold > 100) {
-        showNotification("Enter a retention percentage from 0 to 100.", type = "error")
-        return()
-      }
-      result <- tryCatch(shiny::withProgress(message = "Comparing acyl subsets", {
-        indices <- .acyl_comparison_indices(context)
-        .rank_acyl_pathways(context$se, context$pathways, threshold / 100, context$alpha,
-                            context$agg, function(a, b) .test_two_group(a, b, context$method, direction_only = TRUE),
-                            indices$iA, indices$iB)
-      }), error = function(e) {
-        showNotification(conditionMessage(e), type = "error")
-        NULL
-      })
-      if (!is.null(result)) acyl_scan(list(context = context, threshold = threshold, result = result))
-    })
-
-    .acyl_overlay_active <- reactive({
-      overlay <- acyl_overlay()
-      !is.null(overlay) && identical(rv_selected(), overlay$id) &&
-        identical(.acyl_scan_context(), overlay$context) &&
-        identical(applied_settings(), overlay$settings)
-    })
-
-    acyl_scan_current <- reactive({
-      scan <- acyl_scan()
-      req(scan)
-      identical(scan$context, .acyl_scan_context()) && identical(scan$threshold, input$acyl_retention)
-    })
-
-    acyl_visible_rows <- reactive({
-      ranked <- acyl_scan()$result$ranked
-      if (isTRUE(input$acyl_show_unchanged)) return(seq_len(nrow(ranked)))
-      which(ranked$Gained + ranked$Lost > 0L)
-    })
-
-    output$acyl_scan_view <- renderUI({
-      scan <- acyl_scan()
-      if (is.null(scan)) return(NULL)
-      if (!acyl_scan_current()) return(shiny::helpText("Settings or data changed. Run the comparison again."))
-      ranked <- scan$result$ranked
-      rows <- acyl_visible_rows()
-      suggested <- .recommended_acyl_rows(scan$result)
-      labels <- paste(ranked$Pathway[rows], ranked$Subset[rows], sep = " / ")
-      shiny::tagList(
-        shiny::tags$h4("Suggested projection settings"),
-        shiny::helpText("One acyl filter per pathway, selected by the change in significant-class percentage, then by retention. Significance refers to the class-level pathway overlay."),
-        if (!length(suggested)) shiny::helpText("No acyl filter retained enough classes and gave a significant class.")
-        else shiny::tagList(
-          shiny::selectInput(ns("acyl_suggestion"), "Pathway and acyl filter",
-                             choices = stats::setNames(suggested, paste(ranked$Pathway[suggested],
-                               ranked$Subset[suggested], sep = " / "))),
-          shiny::uiOutput(ns("acyl_suggestion_summary")),
-          shiny::actionButton(ns("apply_acyl_suggestion"), "Apply suggested projection", class = "btn-primary")),
-        shiny::tags$details(shiny::tags$summary("Inspect pathway coverage and other subsets"),
-        shiny::tags$h4("Pathway mapping with all chains"),
-        shiny::tableOutput(ns("acyl_coverage")),
-        if (!scan$result$has_codes) shiny::helpText("Mapped features have no acyl-chain annotations."),
-        shiny::tags$h4("Changes in significant classes after acyl filtering"),
-        shiny::helpText("Change (pp) is the change in significant-class percentage from all chains. Both percentages use the all-chain mapped class count. Ties favor higher retention."),
-        shiny::checkboxInput(ns("acyl_show_unchanged"), "Include subsets with the same significant classes as all chains",
-                             value = isTRUE(input$acyl_show_unchanged)),
-        if (!length(rows)) shiny::helpText("No eligible subset changed which classes were significant.")
-        else shiny::tagList(
-          shiny::tableOutput(ns("acyl_ranked")),
-          if (length(rows) > 20L) shiny::helpText("Showing the top 20. Use the selector to inspect other results."),
-          shiny::selectizeInput(ns("acyl_choice"), "Subset to display",
-                                choices = stats::setNames(rows, labels)),
-          shiny::uiOutput(ns("acyl_class_changes")),
-          shiny::actionButton(ns("use_acyl_subset"), "Apply pathway and acyl filter"))))
-    })
-    output$acyl_coverage <- renderTable(acyl_scan()$result$coverage)
-    output$acyl_ranked <- renderTable({
-      acyl_scan()$result$ranked[utils::head(acyl_visible_rows(), 20L), , drop = FALSE]
-    }, digits = 1)
-    acyl_choice_row <- reactive({
-      row <- suppressWarnings(as.integer(input$acyl_choice))
-      req(length(row) == 1L, row %in% acyl_visible_rows())
-      row
-    })
-    output$acyl_class_changes <- renderUI({
-      row <- acyl_choice_row()
-      result <- acyl_scan()$result
-      class_list <- function(classes) paste(if (length(classes)) classes else "None", collapse = ", ")
-      shiny::tagList(
-        shiny::tags$p(shiny::tags$strong("Newly significant "), class_list(result$gained_classes[[row]])),
-        shiny::tags$p(shiny::tags$strong("Lost significance "), class_list(result$lost_classes[[row]])))
-    })
-
-    acyl_suggestion_row <- reactive({
-      row <- suppressWarnings(as.integer(input$acyl_suggestion))
-      req(length(row) == 1L, row %in% .recommended_acyl_rows(acyl_scan()$result))
-      row
-    })
-
-    output$acyl_suggestion_summary <- renderUI({
-      scan <- acyl_scan()
-      row <- acyl_suggestion_row()
-      result <- scan$result
-      classes <- result$significant_classes[[row]]
-      stats <- result$overlays[[row]][paste0("CLASS__", classes)]
-      directions <- vapply(stats, function(test) test$lfc, numeric(1))
-      group_names <- ifelse(directions > 0, scan$context$groups[[2]], scan$context$groups[[1]])
-      counts <- result$ranked[row, ]
-      shiny::tagList(
-        shiny::tags$p(sprintf("%d significant classes, %.1f%% mapping retained, %+.1f percentage points vs all chains.",
-                              counts$Significant, counts[["Retention (%)"]], counts[["Change (pp)"]])),
-        shiny::tags$p(paste(ifelse(directions == 0, classes, paste0(classes, " (higher in ", group_names, ")")),
-                            collapse = ", ")))
-    })
-
-    .project_acyl_filter <- function(id, codes, context, stats, interaction = FALSE) {
-      settings <- applied_settings()
-      settings$chain_codes <- codes
-      settings$chain_require_all <- FALSE
-      settings$chain_exclude_odd <- FALSE
-      settings$chain_carbon <- settings$chain_db <- settings$chain_oxygen <- ""
-      applied_settings(settings)
-      acyl_overlay(list(id = id, context = context, settings = settings,
-                        stats = stats, interaction = interaction))
-      .invalidate_projection()
-      rv_selected(id)
-      shiny::updateSelectInput(session, "net_select", selected = id)
-      shiny::updateCheckboxInput(session, "diff_borders_enabled", value = TRUE)
-      shiny::removeModal()
-      acyl_projection_request(acyl_projection_request() + 1L)
-    }
-    .apply_acyl_projection <- function(row) {
-      req(acyl_scan_current())
-      scan <- acyl_scan()
-      result <- scan$result
-      .project_acyl_filter(result$pathway_ids[[row]], result$chains[[row]],
-                           scan$context, result$overlays[[row]])
-    }
-    observeEvent(input$use_acyl_subset, .apply_acyl_projection(acyl_choice_row()))
-    observeEvent(input$apply_acyl_suggestion, .apply_acyl_projection(acyl_suggestion_row()))
 
     observeEvent(input$chain_reset, {
       updateCheckboxInput(session, "chain_exclude_odd", value = FALSE)
@@ -1811,12 +1448,12 @@ mod_cyto_server <- function(id,
         require_all = require_all,
         exclude_odd = exclude_odd,
         carbon = carbon, db = db, oxygen = oxygen,
-        chain_cols = if (.acyl_overlay_active()) "acyl_chains" else c("acyl_chains", "sphingoid_bases")
+        chain_cols = c("acyl_chains", "sphingoid_bases")
       )
     })
 
     # ---- Map local SVGs (lipid + gene + heatmap) ------------------------------
-    observeEvent(list(input$map_local_svgs, acyl_projection_request()), {
+    observeEvent(input$map_local_svgs, {
       id <- rv_selected()
       req(id)
 
@@ -1895,7 +1532,8 @@ mod_cyto_server <- function(id,
           ), extra_style, extra_p))
 
           p <- .apply_palette_if_missing(p, pal)
-          p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font)
+          p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font,
+              x_size = adv$x_axis_font_size, y_size = adv$y_axis_font_size)
           p <- .apply_p_label_size(p, p_label_font)
           p <- p + ggplot2::labs(y = y_axis_label)
           p <- p + ggplot2::theme(legend.position = "none")
@@ -1980,7 +1618,8 @@ mod_cyto_server <- function(id,
             ), extra_style, extra_p))
 
             p <- .apply_palette_if_missing(p, pal)
-            p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font)
+            p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font,
+              x_size = adv_tx$x_axis_font_size, y_size = adv_tx$y_axis_font_size)
             p <- .apply_p_label_size(p, p_label_font)
             p <- p + ggplot2::labs(y = y_axis_label)
             p <- p + ggplot2::theme(legend.position = "none")
@@ -2177,7 +1816,8 @@ mod_cyto_server <- function(id,
         ), extra_style, extra_p))
 
         p <- .apply_palette_if_missing(p, pal)
-        p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font)
+        p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font,
+              x_size = adv$x_axis_font_size, y_size = adv$y_axis_font_size)
         p <- .apply_p_label_size(p, p_label_font)
         p + ggplot2::labs(title = NULL, y = y_axis_label) +
           ggplot2::theme(legend.position = "none")
@@ -2214,7 +1854,8 @@ mod_cyto_server <- function(id,
         ), extra_style, extra_p))
 
         p <- .apply_palette_if_missing(p, pal)
-        p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font)
+        p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font,
+              x_size = adv$x_axis_font_size, y_size = adv$y_axis_font_size)
         p <- .apply_p_label_size(p, p_label_font)
         p + ggplot2::labs(title = NULL, y = y_axis_label) +
           ggplot2::theme(legend.position = "none")
@@ -2269,7 +1910,8 @@ mod_cyto_server <- function(id,
       ), extra_style, extra_p))
 
       p <- .apply_palette_if_missing(p, pal)
-      p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font)
+      p <- .apply_plot_font_size(p, plot_font, strip_size = strip_font,
+              x_size = adv$x_axis_font_size, y_size = adv$y_axis_font_size)
       p <- .apply_p_label_size(p, p_label_font)
       p + ggplot2::labs(title = NULL, y = y_axis_label) +
         ggplot2::theme(legend.position = "none")
