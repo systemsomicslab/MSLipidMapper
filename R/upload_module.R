@@ -331,7 +331,7 @@ mod_upload_ui <- function(id) {
           ),
           shiny::tags$div(
             style = "margin-top:12px;text-align:right;color:#6b7280;font-size:12px;",
-            "Ver. 1.20261023"
+            "Ver. 1.20261218"
           )
         ),
 
