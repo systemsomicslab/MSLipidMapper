@@ -1,0 +1,101 @@
+lipidmaps_code,pathway_class,refine,lipidmaps_name
+FA0101,FA,,Straight chain fatty acids
+FA0102,FA,,Branched fatty acids
+FA0103,FA,,Unsaturated fatty acids
+FA0104,OxFA,,Hydroperoxy fatty acids
+FA0105,OxFA,,Hydroxy fatty acids
+FA0106,OxFA,,Oxo fatty acids
+FA0107,OxFA,,Epoxy fatty acids
+FA0707,CAR,,Fatty acyl carnitines
+FA0709,FAHFA,,Fatty acid estolides
+FA0804,NAE,,N-acyl ethanolamines (endocannabinoids)
+GL0101,MG,,Monoacylglycerols
+GL0102,EtherMG,,Monoalkylglycerols
+GL0103,EtherMG,,Mono-(1Z-alkenyl)-glycerols
+GL0201,DG,,Diacylglycerols
+GL0202,EtherDG,,"1-alkyl,2-acylglycerols"
+GL0203,EtherDG,,Dialkylglycerols
+GL0204,EtherDG,,1Z-alkenylacylglycerols
+GL0207,EtherDG,,"1-acyl,2-alkylglycerols"
+GL0301,TG,,Triacylglycerols
+GL0302,EtherTG,,Alkyldiacylglycerols
+GL0305,TG_EST,,Estolides
+GL0601,LDGTS,,Betaine monoacylglycerols
+GL0701,DGTS,,Betaine diacylglycerols
+GP0101,PC,,Diacylglycerophosphocholines
+GP0102,EtherPC,,"1-alkyl,2-acylglycerophosphocholines"
+GP0103,EtherPC,,"1-(1Z-alkenyl),2-acylglycerophosphocholines"
+GP0104,EtherPC,,Dialkylglycerophosphocholines
+GP0105,LPC,,Monoacylglycerophosphocholines
+GP0106,EtherLPC,,Monoalkylglycerophosphocholines
+GP0107,EtherLPC,,1Z-alkenylglycerophosphocholines
+GP0108,EtherPC,,"1-acyl,2-alkylglycerophosphocholines"
+GP0201,PE,,Diacylglycerophosphoethanolamines
+GP0202,EtherPE,,"1-alkyl,2-acylglycerophosphoethanolamines"
+GP0203,EtherPE,,"1-(1Z-alkenyl),2-acylglycerophosphoethanolamines"
+GP0204,EtherPE,,Dialkylglycerophosphoethanolamines
+GP0205,LPE,,Monoacylglycerophosphoethanolamines
+GP0206,EtherLPE,,Monoalkylglycerophosphoethanolamines
+GP0207,EtherLPE,,1Z-alkenylglycerophosphoethanolamines
+GP0208,EtherPE,,"1-acyl,2-alkylglycerophosphoethanolamines"
+GP0301,PS,,Diacylglycerophosphoserines
+GP0302,EtherPS,,"1-alkyl,2-acylglycerophosphoserines"
+GP0303,EtherPS,,"1-(1Z-alkenyl),2-acylglycerophosphoserines"
+GP0304,EtherPS,,Dialkylglycerophosphoserines
+GP0305,LPS,,Monoacylglycerophosphoserines
+GP0306,EtherLPS,,Monoalkylglycerophosphoserines
+GP0307,EtherLPS,,1Z-alkenylglycerophosphoserines
+GP0401,PG,,Diacylglycerophosphoglycerols
+GP0402,EtherPG,,"1-alkyl,2-acylglycerophosphoglycerols"
+GP0403,EtherPG,,"1-(1Z-alkenyl),2-acylglycerophosphoglycerols"
+GP0404,EtherPG,,Dialkylglycerophosphoglycerols
+GP0405,LPG,,Monoacylglycerophosphoglycerols
+GP0406,EtherLPG,,Monoalkylglycerophosphoglycerols
+GP0407,EtherLPG,,1Z-alkenylglycerophosphoglycerols
+GP0409,HBMP,,Diacylglycerophosphomonoradylglycerols
+GP0410,BMP,,Monoacylglycerophosphomonoradylglycerols
+GP0411,EtherPG,,"1-acyl,2-alkylglycerophosphoglycerols"
+GP0601,PI,,Diacylglycerophosphoinositols
+GP0602,EtherPI,,"1-alkyl,2-acylglycerophosphoinositols"
+GP0603,EtherPI,,"1-(1Z-alkenyl),2-acylglycerophosphoinositols"
+GP0604,EtherPI,,Dialkylglycerophosphoinositols
+GP0605,LPI,,Monoacylglycerophosphoinositols
+GP0606,EtherLPI,,Monoalkylglycerophosphoinositols
+GP0607,EtherLPI,,1Z-alkenylglycerophosphoinositols
+GP1001,PA,,Diacylglycerophosphates
+GP1002,EtherPA,,"1-alkyl,2-acylglycerophosphates"
+GP1003,EtherPA,,"1-(1Z-alkenyl),2-acylglycerophosphates"
+GP1004,EtherPA,,Dialkylglycerophosphates
+GP1005,LPA,,Monoacylglycerophosphates
+GP1006,EtherLPA,,Monoalkylglycerophosphates
+GP1007,EtherLPA,,1Z-alkenylglycerophosphates
+GP1201,CL,,Diacylglycerophosphoglycerophosphodiradylglycerols
+GP1202,MLCL,,Diacylglycerophosphoglycerophosphomonoradylglycerols
+GP1207,DLCL,,Monoacylglycerophosphoglycerophosphomonoradylglycerols
+GP1301,CDP_DAG,,CDP-diacylglycerols
+GP2001,OxPC,,Oxidized glycerophosphocholines
+GP2002,OxPE,,Oxidized glycerophosphoethanolamines
+GP2004,OxPS,,Oxidized glycerophosphoserines
+GP2005,OxPI,,Oxidized glycerophosphoinositols
+GP2006,OxPG,,Oxidized glycerophosphoglycerols
+GP2007,OxPA,,Oxidized glycerophosphates
+GP2301,PEtOH,,Diacylglycerophosphoethanols
+SP0101,Sph,,Sphing-4-enines (Sphingosines)
+SP0102,DHSph,,Sphinganines
+SP0103,PhytoSph,,4-Hydroxysphinganines (Phytosphingosines)
+SP0201,Cer,ceramide_S,N-acylsphingosines (ceramides)
+SP0202,Cer,ceramide_DS,N-acylsphinganines (dihydroceramides)
+SP0203,Cer,ceramide_P,N-acyl-4-hydroxysphinganines (phytoceramides)
+SP0205,CerP,,Ceramide 1-phosphates
+SP0301,SM,,Ceramide phosphocholines (sphingomyelins)
+SP0302,PE_Cer,,Ceramide phosphoethanolamines
+SP0303,PI-Cer,,Ceramide phosphoinositols
+SP0501,HexCer,ceramide,Simple Glc series
+SP0602,SHexCer,,Sulfoglycosphingolipids (sulfatides)
+ST0101,Cholesterol,,Cholesterol and derivatives
+ST0102,CE,,Steryl esters
+ST0401,BileAcid,,"C24 bile acids, alcohols, and derivatives"
+ST0402,BileAcid,,"C26 bile acids, alcohols, and derivatives"
+ST0403,BileAcid,,"C27 bile acids, alcohols, and derivatives"
+PR0201,CoQ,,Ubiquinones
+PR0202,Vitamin,,Vitamin E

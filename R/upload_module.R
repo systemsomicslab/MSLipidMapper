@@ -331,7 +331,7 @@ mod_upload_ui <- function(id) {
           ),
           shiny::tags$div(
             style = "margin-top:12px;text-align:right;color:#6b7280;font-size:12px;",
-            "Ver. 1.20261218"
+            "Ver. 1.20261223"
           )
         ),
 
@@ -343,7 +343,7 @@ mod_upload_ui <- function(id) {
               "Lipidomics data format",
               choices = c(
                 "MS-DIAL alignment CSV"     = "msdial",
-                "MS-DIAL mzTab-M"           = "mztab_m",
+                "mzTab-M"                   = "mztab_m",
                 "Generic (wide + LIPID MAPS ID / Ontology)" = "generic"
               ),
               selected = "msdial"
@@ -376,7 +376,7 @@ mod_upload_ui <- function(id) {
               shiny::fluidRow(
                 shiny::column(
                   width = 5,
-                  shiny::helpText("Upload an mzTab-M file exported by MS-DIAL."),
+                  shiny::helpText("Upload an mzTab-M file."),
                   shiny::fileInput(
                     ns("mztab_file"), NULL, accept = c(".mztab", ".mzTab"),
                     buttonLabel = "Browse...", placeholder = "No file selected"
@@ -475,6 +475,7 @@ mod_upload_ui <- function(id) {
                 shinydashboard::box(
                   width = 12, title = "All samples", solidHeader = TRUE,
                   status = "primary", collapsible = TRUE,
+                  shiny::uiOutput(ns("class_source_ui")),
                   rhandsontable::rHandsontableOutput(ns("cd_hot"), height = 440)
                 )
               ),
@@ -942,8 +943,9 @@ mod_upload_server <- function(id) {
       default_off <- c("Blank", "Quality control", "QC")
       cd$use <- !(cd$class %in% default_off)
 
-      others <- setdiff(colnames(cd), c("sample_id", "class", "use"))
-      cd <- cd[, c("sample_id", "class", "use", others), drop = FALSE]
+      lead <- intersect(c("sample_id", "class", "class_source", "use"), colnames(cd))
+      others <- setdiff(colnames(cd), lead)
+      cd <- cd[, c(lead, others), drop = FALSE]
       SummarizedExperiment::colData(se) <- S4Vectors::DataFrame(cd, row.names = cd$sample_id)
 
       se <- .add_acyl_chains_if_available(se)
@@ -1054,29 +1056,120 @@ mod_upload_server <- function(id) {
       )
     })
 
+    # Sample metadata columns that can provide `class` (e.g. mzTab-M
+    # study_variable_group factors and sample custom parameters).
+    .class_source_choices <- function(cd) {
+      cols <- setdiff(colnames(cd), c("sample_id", "class", "use", "class_source", "mz_sample_col"))
+      cols[vapply(cols, function(nm) {
+        v <- cd[[nm]]
+        (is.atomic(v) || is.factor(v)) && any(!is.na(v) & nzchar(as.character(v)))
+      }, logical(1))]
+    }
+
+    output$class_source_ui <- shiny::renderUI({
+      se_full <- se_full_r()
+      req(se_full)
+      cd <- as.data.frame(SummarizedExperiment::colData(se_full))
+      choices <- .class_source_choices(cd)
+      if (length(choices) < 2) return(NULL)
+      # Preselect the metadata most samples currently use.
+      current <- if ("class_source" %in% names(cd)) {
+        tab <- sort(table(as.character(cd$class_source)), decreasing = TRUE)
+        names(tab)[names(tab) %in% choices][1]
+      } else character(0)
+      current <- current[!is.na(current)]
+      shiny::div(
+        style = "display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin-bottom:10px;",
+        shiny::div(
+          style = "min-width:260px;",
+          shiny::selectInput(
+            ns("class_source_all"),
+            "Metadata used as class",
+            choices = choices,
+            selected = if (length(current) == 1) current else choices[1]
+          )
+        ),
+        shiny::div(
+          style = "margin-bottom:15px;",
+          shiny::actionButton(ns("apply_class_source_all"), "Use for all samples", class = "btn btn-default")
+        ),
+        shiny::helpText(
+          style = "flex-basis:100%; margin-top:-6px;",
+          "This file has several sample metadata columns. Pick one for all samples here, ",
+          "or choose per sample in the 'class_source' column of the table below, then click Apply changes to analysis."
+        )
+      )
+    })
+
+    shiny::observeEvent(input$apply_class_source_all, {
+      se_full <- se_full_r()
+      req(se_full, input$class_source_all)
+      cd <- as.data.frame(SummarizedExperiment::colData(se_full))
+      src <- input$class_source_all
+      req(src %in% colnames(cd))
+      cd$class <- as.character(cd[[src]])
+      cd$class_source <- src
+      others <- setdiff(colnames(cd), c("sample_id", "class", "class_source", "use"))
+      cd <- cd[, c("sample_id", "class", "class_source", "use", others), drop = FALSE]
+      SummarizedExperiment::colData(se_full) <- S4Vectors::DataFrame(cd, row.names = cd$sample_id, check.names = FALSE)
+      se_full_r(se_full)
+      se_sel_r(.update_selected_from_use(se_full))
+      shiny::showNotification(sprintf("class now uses '%s' for all samples.", src), type = "message")
+    })
+
     output$cd_hot <- rhandsontable::renderRHandsontable({
       se_full <- se_full_r()
       req(se_full)
 
       df <- as.data.frame(SummarizedExperiment::colData(se_full))
-      others <- setdiff(colnames(df), c("sample_id", "class", "use"))
-      df <- df[, c("sample_id", "class", "use", others), drop = FALSE]
+      src_choices <- .class_source_choices(df)
+      lead <- c("sample_id", "class", "use")
+      if (length(src_choices) >= 2) {
+        if (!"class_source" %in% names(df)) df$class_source <- NA_character_
+        df$class_source <- as.character(df$class_source)
+        lead <- c("sample_id", "class", "class_source", "use")
+      }
+      others <- setdiff(colnames(df), lead)
+      df <- df[, c(lead, others), drop = FALSE]
 
-      rhandsontable::rhandsontable(
+      hot <- rhandsontable::rhandsontable(
         df,
         readOnly   = FALSE,
         rowHeaders = NULL,
         stretchH   = "all"
       ) |>
         rhandsontable::hot_col("sample_id", readOnly = TRUE) |>
-        rhandsontable::hot_col("use", type = "checkbox") |>
+        rhandsontable::hot_col("use", type = "checkbox")
+      if ("class_source" %in% lead) {
+        hot <- rhandsontable::hot_col(hot, "class_source", type = "dropdown", source = src_choices, strict = TRUE)
+      }
+      hot |>
         htmlwidgets::onRender("function(el, x) {
           var hot = HTMLWidgets.getInstance(el).hot;
           if (!hot) return;
           if (hot._mslmPendingHooks) {
             hot.removeHook('afterChange', hot._mslmPendingHooks.change);
             hot.removeHook('afterRenderer', hot._mslmPendingHooks.renderer);
+            if (hot._mslmPendingHooks.derive) hot.removeHook('afterChange', hot._mslmPendingHooks.derive);
           }
+          // Choosing a metadata column in class_source copies that sample's value into class.
+          var headers = hot.getColHeader();
+          var srcCol = headers.indexOf('class_source');
+          var classCol = headers.indexOf('class');
+          var derive = function(changes, source) {
+            if (!changes || source === 'mslmDerive' || srcCol < 0 || classCol < 0) return;
+            var updates = [];
+            changes.forEach(function(ch) {
+              var col = typeof ch[1] === 'number' ? ch[1] : hot.propToCol(ch[1]);
+              if (col !== srcCol || ch[3] === ch[2]) return;
+              var from = headers.indexOf(ch[3]);
+              if (from < 0) return;
+              var v = hot.getDataAtCell(ch[0], from);
+              updates.push([ch[0], classCol, v == null ? '' : String(v)]);
+            });
+            if (updates.length) hot.setDataAtCell(updates, 'mslmDerive');
+          };
+          hot.addHook('afterChange', derive);
           var baseline = hot.getData().map(function(row) { return row.slice(); });
           var notice = document.getElementById(el.id.replace(/cd_hot$/, 'sample_pending_notice'));
           var button = document.getElementById(el.id.replace(/cd_hot$/, 'apply_edits'));
@@ -1113,7 +1206,7 @@ mod_upload_server <- function(id) {
             else if (td.getAttribute('title') === 'Unapplied change: click Apply changes to analysis') td.removeAttribute('title');
           };
           var change = function() { update(); hot.render(); };
-          hot._mslmPendingHooks = {change: change, renderer: renderer};
+          hot._mslmPendingHooks = {change: change, renderer: renderer, derive: derive};
           hot.addHook('afterChange', change);
           hot.addHook('afterRenderer', renderer);
           update();
@@ -1182,11 +1275,14 @@ mod_upload_server <- function(id) {
         if (!"sample_id" %in% names(cd0)) cd0$sample_id <- rownames(cd0)
         rownames(cd0) <- cd0$sample_id
 
+        # Columns added by the table itself (e.g. class_source) are kept.
+        for (nm in setdiff(colnames(df_cd), colnames(cd0))) cd0[[nm]] <- rep(df_cd[[nm]][NA_integer_], nrow(cd0))
         common_cols <- intersect(colnames(cd0), colnames(df_cd))
         cd0[rownames(df_cd), common_cols] <- df_cd[rownames(df_cd), common_cols]
 
-        others2 <- setdiff(colnames(cd0), c("sample_id", "class", "use"))
-        cd0 <- cd0[, c("sample_id", "class", "use", others2), drop = FALSE]
+        lead2 <- intersect(c("sample_id", "class", "class_source", "use"), colnames(cd0))
+        others2 <- setdiff(colnames(cd0), lead2)
+        cd0 <- cd0[, c(lead2, others2), drop = FALSE]
 
         SummarizedExperiment::colData(se_full) <-
           S4Vectors::DataFrame(cd0, row.names = cd0$sample_id)
@@ -1377,6 +1473,11 @@ mod_upload_server <- function(id) {
       }
       cd$class <- as.character(cd$class)
       cd$class[matched] <- as.character(map$class[key[matched]])
+      if (input$col_class %in% colnames(cd) && input$col_class != "class") {
+        if (!"class_source" %in% names(cd)) cd$class_source <- NA_character_
+        cd$class_source <- as.character(cd$class_source)
+        cd$class_source[matched] <- input$col_class
+      }
 
       if (!"use" %in% names(cd)) {
         cd$use <- TRUE

@@ -5535,7 +5535,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0305"
         },
         "position": {
           "x": 2466.299967521343,
@@ -6027,7 +6027,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0606|GP0607"
         },
         "position": {
           "x": 3531.42401467928,
@@ -6068,7 +6068,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0306|GP0307"
         },
         "position": {
           "x": 3531.42401467928,
@@ -6109,7 +6109,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2007"
         },
         "position": {
           "x": 3259.798600531463,
@@ -6470,7 +6470,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1301"
         },
         "position": {
           "x": 3453.42766562976,
@@ -6790,7 +6790,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0206|GP0207"
         },
         "position": {
           "x": 3531.42401467928,
@@ -6872,7 +6872,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0302|GP0303|GP0304"
         },
         "position": {
           "x": 3277.5797756663305,
@@ -6914,7 +6914,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0202|GP0203|GP0204|GP0208"
         },
         "position": {
           "x": 3277.5797756663305,
@@ -6955,7 +6955,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0106|GP0107"
         },
         "position": {
           "x": 2929.925526892886,
@@ -7038,7 +7038,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0102|GP0103|GP0104|GP0108"
         },
         "position": {
           "x": 2930,
@@ -7120,7 +7120,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0102|GL0103"
         },
         "position": {
           "x": 2528,
@@ -7162,7 +7162,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0302"
         },
         "position": {
           "x": 2530,
@@ -7204,7 +7204,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0202|GL0203|GL0204|GL0207"
         },
         "position": {
           "x": 2932,
@@ -7245,7 +7245,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0406|GP0407"
         },
         "position": {
           "x": 3531.42401467928,
@@ -7286,7 +7286,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0402|GP0403|GP0404|GP0411"
         },
         "position": {
           "x": 3277.5797756663305,
@@ -7327,7 +7327,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0602|GP0603|GP0604"
         },
         "position": {
           "x": 3277.5797756663305,
@@ -7368,7 +7368,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1002|GP1003|GP1004"
         },
         "position": {
           "x": 2932,
@@ -7410,7 +7410,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "FA0707"
         },
         "position": {
           "x": 2256,
@@ -7452,7 +7452,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "ST0102"
         },
         "position": {
           "x": 2251,
@@ -7616,7 +7616,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1005"
         },
         "position": {
           "x": 2936,
@@ -7657,7 +7657,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1001"
         },
         "position": {
           "x": 3079,
@@ -7699,7 +7699,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0105"
         },
         "position": {
           "x": 4666.03268167174,
@@ -7781,7 +7781,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0305"
         },
         "position": {
           "x": 4218,
@@ -7822,7 +7822,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2004"
         },
         "position": {
           "x": 4461,
@@ -7864,7 +7864,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0301"
         },
         "position": {
           "x": 4221,
@@ -7905,7 +7905,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0605"
         },
         "position": {
           "x": 3871,
@@ -7946,7 +7946,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2005"
         },
         "position": {
           "x": 3652,
@@ -7988,7 +7988,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0601"
         },
         "position": {
           "x": 3654,
@@ -8030,7 +8030,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2002"
         },
         "position": {
           "x": 3977,
@@ -8072,7 +8072,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0201"
         },
         "position": {
           "x": 4223,
@@ -8114,7 +8114,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0205"
         },
         "position": {
           "x": 3982,
@@ -8198,7 +8198,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0409"
         },
         "position": {
           "x": 3727,
@@ -8240,7 +8240,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0410"
         },
         "position": {
           "x": 3501,
@@ -8281,7 +8281,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0405"
         },
         "position": {
           "x": 3501,
@@ -8323,7 +8323,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0401"
         },
         "position": {
           "x": 3201,
@@ -8364,7 +8364,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2006"
         },
         "position": {
           "x": 3204,
@@ -8406,7 +8406,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1201"
         },
         "position": {
           "x": 2989,
@@ -8447,7 +8447,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1202"
         },
         "position": {
           "x": 2988,
@@ -8488,7 +8488,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP1207"
         },
         "position": {
           "x": 3209,
@@ -8530,7 +8530,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0301"
         },
         "position": {
           "x": 2672,
@@ -8613,7 +8613,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "FA0101|FA0102|FA0103"
         },
         "position": {
           "x": 2066.802469711996,
@@ -8655,7 +8655,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "FA0104|FA0105|FA0106|FA0107"
         },
         "position": {
           "x": 1809.7074495199931,
@@ -8779,7 +8779,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP0101"
         },
         "position": {
           "x": 4659.185179418412,
@@ -8820,7 +8820,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2001"
         },
         "position": {
           "x": 4659.185179418412,
@@ -8903,7 +8903,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0201"
         },
         "position": {
           "x": 2662.620948363438,
@@ -8945,7 +8945,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0101"
         },
         "position": {
           "x": 2670,
@@ -9027,7 +9027,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "FA0709"
         },
         "position": {
           "x": 2066.802469711996,
@@ -9355,7 +9355,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "PR0202"
         },
         "position": {
           "x": 4325,
@@ -9396,7 +9396,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0701"
         },
         "position": {
           "x": 3565,
@@ -9437,7 +9437,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GL0601"
         },
         "position": {
           "x": 3567,
@@ -9479,7 +9479,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "GP2301"
         },
         "position": {
           "x": 3567,
@@ -9890,7 +9890,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "PR0201"
         },
         "position": {
           "x": 3132,
@@ -10137,7 +10137,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "ST0401|ST0402|ST0403"
         },
         "position": {
           "x": 2051,
@@ -10588,7 +10588,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 1390,
@@ -10670,7 +10670,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0202"
         },
         "position": {
           "x": 1507,
@@ -10711,7 +10711,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0202"
         },
         "position": {
           "x": 1298,
@@ -10753,7 +10753,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 894.5628758688258,
@@ -10795,7 +10795,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0202"
         },
         "position": {
           "x": 1082.9248565073144,
@@ -10877,7 +10877,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0202"
         },
         "position": {
           "x": 1086.1929512484014,
@@ -10959,7 +10959,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0102"
         },
         "position": {
           "x": 1297,
@@ -11000,7 +11000,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0205"
         },
         "position": {
           "x": 1598,
@@ -11041,7 +11041,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0302"
         },
         "position": {
           "x": 1601,
@@ -11083,7 +11083,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0201"
         },
         "position": {
           "x": 1290,
@@ -11124,7 +11124,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0303"
         },
         "position": {
           "x": 1604,
@@ -11166,7 +11166,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0301"
         },
         "position": {
           "x": 1384,
@@ -11208,7 +11208,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 998,
@@ -11290,7 +11290,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0602"
         },
         "position": {
           "x": 1194.140964057373,
@@ -11457,7 +11457,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0203"
         },
         "position": {
           "x": 875.2621641540279,
@@ -11498,7 +11498,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 873.0814571119419,
@@ -11539,7 +11539,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0103"
         },
         "position": {
           "x": 652.6358007752541,
@@ -11581,7 +11581,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0203"
         },
         "position": {
           "x": 427.2023669756205,
@@ -11622,7 +11622,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 180.20236697562052,
@@ -11663,7 +11663,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0201"
         },
         "position": {
           "x": 651.6358007752541,
@@ -11704,7 +11704,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0101"
         },
         "position": {
           "x": 653.6358007752541,
@@ -11827,7 +11827,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0201"
         },
         "position": {
           "x": 429.2023669756205,
@@ -11868,7 +11868,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0201"
         },
         "position": {
           "x": 430.2023669756205,
@@ -11909,7 +11909,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "SP0501"
         },
         "position": {
           "x": 176.20236697562052,
@@ -13223,7 +13223,7 @@
           "BorderWidth": 1,
           "Ensembl_ID": "",
           "IsJunction": 0,
-          "LipidMAPS_ID": ""
+          "LipidMAPS_ID": "ST0101"
         },
         "position": {
           "x": 2642,

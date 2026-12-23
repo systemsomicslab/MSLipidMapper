@@ -320,6 +320,276 @@ read_mztab_m <- function(
 }
 
 # ------------------------------------------------------------
+# Sample metadata helpers (mzTab-M study_variable_group / sample custom)
+# ------------------------------------------------------------
+
+# Column names in colData that are not sample metadata factors.
+.mztab_reserved_cols <- c("sample_id", "class", "use", "class_source", "mz_sample_col")
+
+# "assay[12]" -> 12
+.mztab_index <- function(x) suppressWarnings(as.integer(sub("^.*\\[([0-9]+)\\].*$", "\\1", x)))
+
+# "[cv, accession, name, value]" -> list(name, value); value may contain commas.
+.mztab_param <- function(x) {
+  s <- trimws(as.character(x))
+  if (is.na(s) || !nzchar(s)) return(list(name = NA_character_, value = NA_character_))
+  s <- sub("^\\[", "", sub("\\]$", "", s))
+  parts <- strsplit(s, ",", fixed = TRUE)[[1]]
+  unq <- function(v) gsub('^"|"$', "", trimws(v))
+  if (length(parts) < 3) return(list(name = unq(s), value = NA_character_))
+  value <- if (length(parts) >= 4) unq(paste(parts[-(1:3)], collapse = ",")) else NA_character_
+  if (!is.na(value) && !nzchar(value)) value <- NA_character_
+  list(name = unq(parts[3]), value = value)
+}
+
+# Make a metadata column name that does not clash with reserved or used names.
+.mztab_col_name <- function(name, used, fallback) {
+  name <- trimws(as.character(name))
+  if (is.na(name) || !nzchar(name)) name <- fallback
+  # Syntactic names survive as.data.frame(colData(se)) used throughout the app.
+  name <- gsub("^_+|_+$", "", gsub("[^A-Za-z0-9_]+", "_", name))
+  if (!nzchar(name)) name <- fallback
+  name <- make.names(name)
+  if (name %in% .mztab_reserved_cols) name <- paste0("meta_", name)
+  make.unique(c(used, name))[length(used) + 1L]
+}
+
+#' Build per-sample metadata factor columns from mzTab-M metadata
+#'
+#' Factors come from, in order:
+#'  1. `study_variable_group[n]` (mzTab-M 2.1): one column per group, the value
+#'     being the name of the group's study variable that references the assay.
+#'  2. Otherwise the study variables, split into sets whose assays do not
+#'     overlap, one column per set (`study_variable`, `study_variable_2`, ...).
+#'  3. `sample[n]-custom[k]` parameters, mapped to assays via `assay[n]-sample_ref`.
+#'
+#' @return list(columns = named list of character vectors (one per factor,
+#'   aligned with `samples_base`), default = name of the column proposed as
+#'   class: the study-variable-derived column with the most distinct values).
+#' @keywords internal
+#' @noRd
+.mztab_sample_factors <- function(metadata, samples_base, variables.list, group.names) {
+  key <- as.character(metadata$V2)
+  val <- as.character(metadata$V3)
+  n <- length(samples_base)
+  columns <- list()
+  sv_cols <- character(0)
+
+  sv_value <- function(svs) {
+    out <- rep(NA_character_, n)
+    for (sv in svs) {
+      refs <- variables.list[[sv]]
+      hit <- is.na(out) & samples_base %in% refs
+      out[hit] <- group.names[[sv]]
+    }
+    out
+  }
+
+  # 1) study_variable_group[n]
+  grp_ids <- unique(key[grepl("^study_variable_group\\[[0-9]+\\]$", key)])
+  for (g in grp_ids[order(.mztab_index(grp_ids))]) {
+    refs_row <- val[key == paste0(g, "-study_variable_refs")]
+    svs <- trimws(unlist(strsplit(refs_row, "\\|")))
+    svs <- svs[svs %in% names(variables.list)]
+    if (!length(svs)) next
+    nm <- .mztab_col_name(.mztab_param(val[key == g][1])$name, names(columns), g)
+    columns[[nm]] <- sv_value(svs)
+    sv_cols <- c(sv_cols, nm)
+  }
+
+  # 2) no groups: disjoint sets of study variables
+  if (!length(sv_cols) && length(variables.list)) {
+    sets <- list()
+    for (sv in names(variables.list)) {
+      refs <- variables.list[[sv]]
+      placed <- FALSE
+      for (k in seq_along(sets)) {
+        if (!any(refs %in% unlist(variables.list[sets[[k]]]))) {
+          sets[[k]] <- c(sets[[k]], sv)
+          placed <- TRUE
+          break
+        }
+      }
+      if (!placed) sets[[length(sets) + 1L]] <- sv
+    }
+    for (k in seq_along(sets)) {
+      nm <- .mztab_col_name(if (k == 1L) "study_variable" else paste0("study_variable_", k), names(columns), "study_variable")
+      columns[[nm]] <- sv_value(sets[[k]])
+      sv_cols <- c(sv_cols, nm)
+    }
+  }
+
+  # 3) sample[n]-custom[k], via assay[n]-sample_ref
+  sample_ref <- setNames(val[grepl("^assay\\[[0-9]+\\]-sample_ref$", key)],
+                         sub("-sample_ref$", "", key[grepl("^assay\\[[0-9]+\\]-sample_ref$", key)]))
+  sample_of_assay <- unname(trimws(sample_ref[samples_base]))
+  custom_idx <- which(grepl("^sample\\[[0-9]+\\]-custom\\[[0-9]+\\]$", key))
+  if (length(custom_idx) && any(!is.na(sample_of_assay))) {
+    params <- lapply(val[custom_idx], .mztab_param)
+    cust <- data.frame(
+      sample = sub("-custom.*$", "", key[custom_idx]),
+      name = vapply(params, `[[`, "", "name"),
+      value = vapply(params, `[[`, "", "value"),
+      stringsAsFactors = FALSE
+    )
+    cust <- cust[!is.na(cust$name) & nzchar(cust$name), , drop = FALSE]
+    for (pn in unique(cust$name)) {
+      sub_df <- cust[cust$name == pn, , drop = FALSE]
+      v <- unname(setNames(sub_df$value, sub_df$sample)[sample_of_assay])
+      if (all(is.na(v))) next
+      same <- vapply(columns, function(x) identical(x, v), logical(1))
+      if (any(same)) next  # already represented by a study_variable_group
+      nm <- .mztab_col_name(pn, names(columns), "custom")
+      columns[[nm]] <- v
+    }
+  }
+
+  default <- ""
+  if (length(sv_cols)) {
+    n_levels <- vapply(sv_cols, function(nm) length(unique(stats::na.omit(columns[[nm]]))), integer(1))
+    default <- sv_cols[which.max(n_levels)]
+  }
+  list(columns = columns, default = default)
+}
+
+# ------------------------------------------------------------
+# Lipid class helpers (MS-DIAL ontology names used by the pathway maps)
+# ------------------------------------------------------------
+
+#' Normalise MS-DIAL 5 ontology names to the MS-DIAL 4 names of the pathway maps
+#'
+#' `Cer-NS` -> `Cer_NS`, `HexCer-NS` -> `HexCer_NS`, `EtherPE_P`/`EtherPE_O` ->
+#' `EtherPE`, `SM+O` -> `SM`. Other values are returned trimmed and unchanged.
+#' @keywords internal
+#' @noRd
+.normalize_msdial_ontology <- function(x) {
+  x <- trimws(as.character(x))
+  x <- sub("^((A|S)?Hex[0-9]?Cer|Cer)-([A-Z]+)$", "\\1_\\3", x)
+  x <- sub("^(Ether[A-Za-z]+)_[OP]$", "\\1", x)
+  x[x %in% "SM+O"] <- "SM"
+  x
+}
+
+# Rewrite MS-DIAL / vendor spellings that rgoslin rejects into Goslin
+# shorthand: "SPLASH " standard prefixes, isotope labels "(d9)", ";2O" -> ";O2",
+# ";(2OH)" -> ";2OH".
+.mslm_goslin_clean_name <- function(x) {
+  x <- trimws(as.character(x))
+  x <- sub("^SPLASH\\s+", "", x, ignore.case = TRUE)
+  x <- gsub("\\((d|D)[0-9]+\\)", "", x)
+  x <- gsub(";([0-9]+)O(?=$|[/_ )])", ";O\\1", x, perl = TRUE)
+  x <- gsub(";\\(([0-9]+OH)\\)", ";\\1", x)
+  x
+}
+
+#' Infer MS-DIAL ontology classes from lipid names with rgoslin
+#'
+#' Uses the LIPID MAPS main class from rgoslin and refines it to the MS-DIAL
+#' names used by the pathway maps: ether lipids (`PC O-`/`PC P-` -> `EtherPC`),
+#' ceramide subclasses from the sphingoid base and fatty acyl hydroxylation
+#' (`Cer 18:1;O2/16:0` -> `Cer_NS`, `Cer 18:0;O2/22:0` -> `Cer_NDS`,
+#' `;2OH` acyl -> `Cer_AS`, `;O3` base -> `Cer_NP`), `SE 27:1` -> `CE`,
+#' `ST 27:1;O` -> `Cholesterol`, `Hex2NeuAcCer` -> `GM3`. Species-level
+#' ceramides with two oxygens are assumed to be non-hydroxy (`NS`/`NDS`).
+#'
+#' @param lipid_names Character vector of lipid names (Goslin-parsable).
+#' @return Character vector of classes; NA where the name could not be parsed.
+#' @keywords internal
+#' @noRd
+.goslin_msdial_class <- function(lipid_names) {
+  lipid_names <- as.character(lipid_names)
+  out <- rep(NA_character_, length(lipid_names))
+  ok_in <- !is.na(lipid_names) & nzchar(trimws(lipid_names))
+  if (!any(ok_in) || !requireNamespace("rgoslin", quietly = TRUE)) return(out)
+
+  nm <- .mslm_goslin_clean_name(lipid_names[ok_in])
+  # MS-DIAL oxidised phospholipids ("OxPC 16:0_18:2;O"): parse as the parent
+  # class and restore the Ox prefix below.
+  is_ox <- grepl("^Ox(P[A-Z]|LP[A-Z]|TG|DG)\\s", nm)
+  nm[is_ox] <- sub("^Ox", "", nm[is_ox])
+  p <- try(suppressWarnings(suppressMessages(rgoslin::parseLipidNames(nm))), silent = TRUE)
+  if (inherits(p, "try-error") || !is.data.frame(p) || nrow(p) != length(nm)) return(out)
+  col <- function(x) if (x %in% names(p)) p[[x]] else rep(NA, nrow(p))
+  num <- function(x) suppressWarnings(as.numeric(col(x)))
+
+  main <- as.character(col("Lipid.Maps.Main.Class"))
+  main[!nzchar(trimws(main))] <- NA_character_
+  ext <- as.character(col("Extended.Species.Name"))
+  cls <- main
+
+  # Sterols and gangliosides
+  cls[main %in% "SE 27:1"] <- "CE"
+  cls[grepl("^SE ", main) & !(main %in% "SE 27:1")] <- "SE"
+  cls[main %in% "ST 27:1;O"] <- "Cholesterol"
+  cls[main %in% "Hex2NeuAcCer"] <- "GM3"
+  # Goslin class names that differ from the pathway node names
+  cls[main %in% "PEt"] <- "PEtOH"
+  cls[main %in% "LCL"] <- "MLCL"
+
+  # Ether lipids: "PC O-..."/"PC P-..." (Extended.Species.Name "PC O"/"PC P")
+  ether_classes <- c("PC", "PE", "PS", "PI", "PG", "PA", "LPC", "LPE", "LPS",
+                     "LPI", "LPG", "LPA", "MG", "DG", "TG", "MGDG", "DGDG",
+                     "OxPC", "OxPE")
+  is_ether <- grepl("^\\S+ [OP]-", nm) | grepl(" [OP]$", ext)
+  ox <- is_ox & !is.na(main)
+  cls[ox] <- paste0("Ox", main[ox])
+  e <- is_ether & main %in% ether_classes
+  cls[e] <- paste0("Ether", ifelse(ox[e], paste0("Ox", main[e]), main[e]))
+
+  # Ceramide / HexCer subclasses: <acyl><base>, e.g. NS, NDS, AS, NP
+  cer <- main %in% c("Cer", "HexCer")
+  if (any(cer)) {
+    lcb_o <- num("LCB.O"); lcb_db <- num("LCB.DB")
+    # Acyl hydroxyls are reported in FA1.OH (";2OH") or FA1.O (";O").
+    fa_oh <- suppressWarnings(pmax(num("FA1.OH"), num("FA1.O"), na.rm = TRUE))
+    tot_o <- num("Total.O"); tot_db <- num("Total.DB")
+    base <- ifelse(!is.na(lcb_o),
+                   ifelse(lcb_o >= 3, "P", ifelse(lcb_db > 0, "S", "DS")),
+                   ifelse(tot_o %in% 2, ifelse(tot_db > 0, "S", "DS"), NA_character_))
+    acyl <- ifelse(!is.na(fa_oh),
+                   ifelse(fa_oh > 0,
+                          ifelse(grepl("[;(]2OH", nm), "A", ifelse(grepl("[;(]3OH", nm), "B", "H")),
+                          "N"),
+                   ifelse(tot_o %in% 2, "N", NA_character_))
+    s <- cer & !is.na(base) & !is.na(acyl)
+    cls[s] <- paste0(main[s], "_", acyl[s], base[s])
+  }
+
+  # Names rgoslin cannot parse (e.g. "FAHFA 16:0/18:1", "HBMP ...", "CoQ9"):
+  # use the head word when it is a class of the bundled pathway maps.
+  miss <- is.na(cls)
+  if (any(miss)) {
+    nodes <- .mslm_pathway_node_classes()
+    head <- sub("^([A-Za-z][A-Za-z_-]*?)[0-9]*(\\s.*)?$", "\\1", nm[miss])
+    ether <- grepl("^\\S+ [OP]-", nm[miss])
+    cand <- ifelse(ether, paste0("Ether", head), head)
+    cls[miss] <- ifelse(cand %in% nodes, cand, NA_character_)
+  }
+
+  out[ok_in] <- cls
+  out
+}
+
+# Lipid class node labels of the bundled pathway maps (cached).
+.mslm_pathway_node_classes <- local({
+  cache <- NULL
+  function() {
+    if (!is.null(cache)) return(cache)
+    dir <- tryCatch(.mslm_example_dir(), error = function(e) "")
+    files <- if (nzchar(dir)) list.files(dir, "\\.cyjs$", full.names = TRUE) else character(0)
+    labs <- unlist(lapply(files, function(f) {
+      j <- tryCatch(jsonlite::fromJSON(f, simplifyVector = FALSE), error = function(e) NULL)
+      vapply(j$elements$nodes %||% list(), function(n) {
+        d <- n$data
+        as.character(d$label %||% d$name %||% NA_character_)[1]
+      }, character(1))
+    }))
+    cache <<- sort(unique(labs[!is.na(labs) & nzchar(labs)]))
+    cache
+  }
+})
+
+# ------------------------------------------------------------
 # 1) mzTab -> SE
 # ------------------------------------------------------------
 
@@ -402,7 +672,8 @@ mztab_to_se <- function(
 
   # ---- set up metadata ----
   metadata <- mztab.table[startsWith(as.character(mztab.table$V1), "MTD"), , drop = FALSE]
-  variables <- metadata[grepl("study_variable", metadata$V2), , drop = FALSE]
+  # Only study_variable[n] rows; study_variable_group[n] (mzTab-M 2.1) is handled separately.
+  variables <- metadata[grepl("^study_variable\\[", metadata$V2), , drop = FALSE]
 
   if (nrow(variables) < 1) {
     return(.fatal("Invalid mzTab format! Make sure mzTab file has been validated!"))
@@ -495,7 +766,10 @@ mztab_to_se <- function(
   }
 
   # ---- get assay columns referenced by study_variable assay_refs ----
-  assay_data <- trimws(unlist(lapply(variables.list, function(x) strsplit(x, "\\|"))))
+  # Study variables may overlap (e.g. one per factor in mzTab-M 2.1), so each
+  # assay is taken once.
+  assay_data <- unique(trimws(unlist(lapply(variables.list, function(x) strsplit(x, "\\|")))))
+  assay_data <- assay_data[nzchar(assay_data)]
   assay_cols <- paste0("abundance_", assay_data)
 
   idx <- match(assay_cols, colnames(sml.data.frame))
@@ -506,6 +780,7 @@ mztab_to_se <- function(
       paste(missing_cols, collapse = ", ")
     )))
   }
+  idx <- idx[order(.mztab_index(assay_data))]
 
   assay_df <- sml.data.frame[, idx, drop = FALSE]
   rowdata  <- sml.data.frame[, -idx, drop = FALSE]
@@ -521,24 +796,24 @@ mztab_to_se <- function(
 
   # Expand assay_refs lists into clean vectors
   variables.list <- lapply(variables.list, function(x) trimws(unlist(strsplit(x, "\\|"))))
-
-  # Map each sample to its group/class
-  samples2groups <- character(length(samples_base))
-  for (i in seq_along(samples_base)) {
-    hit <- sapply(variables.list, function(x) samples_base[i] %in% x)
-    samples2groups[i] <- if (any(hit)) group.names[which(hit)[1]] else NA_character_
-  }
+  names(group.names) <- variables.groups
 
   # Map each assay[n] to the display name stored in metadata V3
   assay_rows <- metadata[grepl("^assay\\[[0-9]+\\]$", metadata$V2), , drop = FALSE]
   assay_id_to_name <- setNames(as.character(assay_rows$V3), as.character(assay_rows$V2))
   file.names <- unname(assay_id_to_name[samples_base])  # may contain NAs if missing
 
+  # One column per metadata factor: study_variable_group factors (or disjoint
+  # study_variable sets), then sample[n]-custom parameters.
+  factors <- .mztab_sample_factors(metadata, samples_base, variables.list, group.names)
+
   sample_metadata <- data.frame(
-    class = samples2groups,
+    class = if (nzchar(factors$default)) factors$columns[[factors$default]] else rep(NA_character_, length(samples)),
     sample_id = as.character(file.names),
     stringsAsFactors = FALSE
   )
+  if (nzchar(factors$default)) sample_metadata$class_source <- factors$default
+  for (nm in names(factors$columns)) sample_metadata[[nm]] <- factors$columns[[nm]]
   rownames(sample_metadata) <- samples
 
   # ---- build SummarizedExperiment ----
@@ -693,124 +968,76 @@ mztab_se_to_lipidomics_se <- function(
     }
   }
 
-  # Helper: check if ontology-like columns exist and non-empty
-  .has_useful_ontology <- function(rd_df, candidates, min_nonempty = 0.05) {
-    cand <- candidates[candidates %in% names(rd_df)]
-    if (!length(cand)) return(FALSE)
-    for (nm in cand) {
-      v <- rd_df[[nm]]
-      if (is.null(v) || length(v) == 0) next
-      v <- as.character(v)
-      frac <- mean(!(is.na(v) | trimws(v) == ""))
-      if (is.finite(frac) && frac >= min_nonempty) return(TRUE)
-    }
-    FALSE
-  }
-
-  # Create/ensure subclass (partial accept from rgoslin)
+  # Create/ensure subclass:
+  #  1) the first ontology-like column (matched case-insensitively: MS-DIAL
+  #     writes opt_global_Ontology or opt_global_ontology), normalised to the
+  #     MS-DIAL 4 class names used by the pathway maps;
+  #  2) rows still without a class get the LIPID MAPS sub class from the
+  #     bundled LMSD index (see R/lipidmaps_annotation.R), e.g. PC O-32:1
+  #     (GP0102/GP0103) -> EtherPC;
+  #  3) rows still without a class are inferred from lipid names via rgoslin.
   {
-    # If subclass exists but invalid length -> drop it
-    if ("subclass" %in% names(rd)) {
-      if (is.null(rd$subclass) || length(rd$subclass) == 0 || length(rd$subclass) != nrow(rd)) {
-        rd$subclass <- NULL
+    ont_src <- NA_character_
+    lc_names <- tolower(names(rd))
+    for (cand in subclass_candidates) {
+      hit <- which(lc_names == tolower(cand))
+      if (!length(hit)) next
+      v <- as.character(rd[[hit[1]]])
+      if (length(v) == nrow(rd) && mean(!(is.na(v) | trimws(v) == "")) >= 0.05) {
+        ont_src <- names(rd)[hit[1]]
+        break
       }
     }
 
-    if ("subclass" %in% names(rd)) {
-      rd$subclass <- as.character(rd$subclass)
-      miss <- is.na(rd$subclass) | rd$subclass == ""
-      if (any(miss)) rd$subclass[miss] <- "Unknown"
+    subclass <- if (!is.na(ont_src)) {
+      .normalize_msdial_ontology(rd[[ont_src]])
     } else {
-      use_ont <- .has_useful_ontology(as.data.frame(rd), subclass_candidates, min_nonempty = 0.05)
+      rep(NA_character_, nrow(rd))
+    }
 
-      if (isTRUE(use_ont)) {
-        src <- subclass_candidates[subclass_candidates %in% names(rd)]
-        src <- if (length(src)) src[1] else NA_character_
+    nm_col <- if (rgoslin_name_col %in% names(rd)) rgoslin_name_col else "Metabolite name"
 
-        if (!is.na(src)) {
-          vv <- rd[[src]]
-          if (!is.null(vv) && length(vv) == nrow(rd)) {
-            rd$subclass <- as.character(vv)
-            miss <- is.na(rd$subclass) | rd$subclass == ""
-            if (any(miss)) rd$subclass[miss] <- "Unknown"
-          } else {
-            rd$subclass <- rep("Unknown", nrow(rd))
-          }
-        } else {
-          rd$subclass <- rep("Unknown", nrow(rd))
-        }
+    # LIPID MAPS annotation from the bundled LMSD index (InChIKey, then
+    # Goslin-normalised names). Kept for every feature; used as the class
+    # where no ontology was supplied.
+    ik_col <- names(rd)[grepl("inchi_?key", tolower(names(rd)))]
+    lm <- lipidmaps_annotate_lipids(
+      as.character(rd[[nm_col]]),
+      inchikeys = if (length(ik_col)) as.character(rd[[ik_col[1]]]) else NULL
+    )
+    rd$LipidMAPS_class <- lm$lipidmaps_class
+    rd$LipidMAPS_ID <- lm$lipidmaps_id
+    rd$LipidMAPS_match <- lm$lipidmaps_match
+
+    miss <- is.na(subclass) | !nzchar(trimws(subclass))
+    if (any(miss)) {
+      subclass[miss] <- lm$pathway_class[miss]
+      .msg(sprintf("subclass assigned from LIPID MAPS for %d/%d unclassified features.",
+                   sum(!is.na(lm$pathway_class[miss])), sum(miss)))
+    }
+
+    miss <- is.na(subclass) | !nzchar(trimws(subclass))
+    if (any(miss) && isTRUE(use_rgoslin_if_no_ontology)) {
+      if (requireNamespace("rgoslin", quietly = TRUE)) {
+        inferred <- .goslin_msdial_class(as.character(rd[[nm_col]])[miss])
+        subclass[miss] <- inferred
+        .msg(sprintf("subclass inferred by rgoslin for %d/%d unclassified features.",
+                     sum(!is.na(inferred)), sum(miss)))
       } else {
-        # No useful ontology -> try rgoslin (partial accept)
-        rd$subclass <- rep("Unknown", nrow(rd))
-
-        if (isTRUE(use_rgoslin_if_no_ontology) && requireNamespace("rgoslin", quietly = TRUE)) {
-          nm_col <- rgoslin_name_col
-          if (!(nm_col %in% names(rd))) nm_col <- "Metabolite name"
-
-          lipid_names <- as.character(rd[[nm_col]])
-          lipid_names[is.na(lipid_names)] <- ""
-
-          inferred <- rep(NA_character_, length(lipid_names))
-
-          if (exists("parseLipidNames", where = asNamespace("rgoslin"), mode = "function")) {
-            lipid_names2 <- as.character(lipid_names)
-
-            parsed <- try(rgoslin::parseLipidNames(lipid_names2), silent = TRUE)
-            if (!inherits(parsed, "try-error") && is.data.frame(parsed)) {
-              cand_cols <- c("lipid_class", "lipidClass", "class", "category",
-                             "main_class", "mainClass", "lipid_category")
-              hit <- cand_cols[cand_cols %in% colnames(parsed)]
-              if (length(hit)) {
-                inferred <- as.character(parsed[[hit[1]]])
-              }
-            } else {
-              .msg("rgoslin::parseLipidNames() failed; keep subclass as Unknown.")
-            }
-          } else if (exists("parseLipidName", where = asNamespace("rgoslin"), mode = "function")) {
-            inferred <- vapply(lipid_names, function(s) {
-              if (!nzchar(s)) return(NA_character_)
-              out <- try(rgoslin::parseLipidName(as.character(s)), silent = TRUE)
-              if (inherits(out, "try-error") || is.null(out)) return(NA_character_)
-              if (is.list(out)) {
-                for (k in c("lipid_class", "lipidClass", "class", "category",
-                            "main_class", "mainClass")) {
-                  if (!is.null(out[[k]]) && length(out[[k]]) == 1) return(as.character(out[[k]]))
-                }
-              }
-              NA_character_
-            }, character(1))
-          } else {
-            .msg("rgoslin is installed but no parse function was found; keep subclass as Unknown.")
-          }
-
-          ok <- !(is.na(inferred) | inferred == "")
-          success_rate <- mean(ok)
-          if (any(ok)) {
-            rd$subclass[ok] <- inferred[ok]
-          }
-          .msg(sprintf("subclass inferred by rgoslin (partial accept; success_rate=%.3f).", success_rate))
-        } else {
-          if (isTRUE(use_rgoslin_if_no_ontology)) {
-            .msg("rgoslin not available; subclass set to Unknown.")
-          }
-        }
+        .msg("rgoslin not available; unclassified features set to Unknown.")
       }
     }
+    subclass[is.na(subclass) | !nzchar(trimws(subclass))] <- "Unknown"
+    rd$subclass <- subclass
   }
 
   # Heatmap and other existing MSLipidMapper modules use the canonical
-  # `Ontology` column, while MS-DIAL mzTab-M exports `opt_global_Ontology`.
-  # Keep both `Ontology` and `subclass` available with identical fallbacks.
+  # `Ontology` column. Keep both `Ontology` and `subclass` available with
+  # identical fallbacks.
   if (!("Ontology" %in% names(rd))) {
-    ontology_source <- if ("opt_global_Ontology" %in% names(rd)) {
-      as.character(rd[["opt_global_Ontology"]])
-    } else {
-      as.character(rd$subclass)
-    }
-    ontology_source[is.na(ontology_source) | ontology_source == ""] <- "Unknown"
-    rd[["Ontology"]] <- ontology_source
+    rd[["Ontology"]] <- as.character(rd$subclass)
   } else {
-    rd[["Ontology"]] <- as.character(rd[["Ontology"]])
+    rd[["Ontology"]] <- .normalize_msdial_ontology(rd[["Ontology"]])
     missing_ontology <- is.na(rd[["Ontology"]]) | rd[["Ontology"]] == ""
     rd[["Ontology"]][missing_ontology] <- as.character(rd$subclass[missing_ontology])
   }
