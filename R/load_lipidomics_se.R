@@ -1,3 +1,30 @@
+# Make feature names unique by lettering repeated names in order of appearance:
+# "PC 34:1", "PC 34:1" -> "PC 34:1 A", "PC 34:1 B" (after Z: AA, AB, ...).
+# Names that occur once are left unchanged.
+.mslm_letter_suffix <- function(i) {
+  vapply(i, function(k) {
+    s <- character(0)
+    while (k > 0) {
+      r <- (k - 1L) %% 26L
+      s <- c(LETTERS[r + 1L], s)
+      k <- (k - 1L) %/% 26L
+    }
+    paste(s, collapse = "")
+  }, character(1))
+}
+
+.mslm_unique_feature_names <- function(x) {
+  x <- as.character(x)
+  x[is.na(x) | !nzchar(trimws(x))] <- "NA"
+  dup <- x %in% x[duplicated(x)]
+  if (!any(dup)) return(x)
+  idx <- stats::ave(seq_along(x), x, FUN = seq_along)
+  out <- x
+  out[dup] <- paste(x[dup], .mslm_letter_suffix(idx[dup]))
+  # A lettered name may coincide with an existing name; fall back for those.
+  make.unique(out)
+}
+
 .detect_msdial_layout <- function(path, annotation_cols = NULL, header_rows = NULL,
                                   data_start_row = NULL) {
   # Keep duplicate group names and numeric-looking sample IDs intact.
@@ -145,7 +172,7 @@ load_lipidomics_se <- function(csv_path, annotation_cols = NULL,
     hit <- alt[alt %in% colnames(SummarizedExperiment::rowData(se))][1]
     rn_source <- if (length(hit)) hit else colnames(SummarizedExperiment::rowData(se))[1]
   }
-  base::rownames(se) <- make.unique(as.character(SummarizedExperiment::rowData(se)[[rn_source]]))
+  base::rownames(se) <- .mslm_unique_feature_names(SummarizedExperiment::rowData(se)[[rn_source]])
 
   # Ensure subclass is available from ontology
   rd <- SummarizedExperiment::rowData(se)

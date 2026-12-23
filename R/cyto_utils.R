@@ -476,7 +476,7 @@ get_plot_fun <- function(plot_type){
     plot_font_size = 12,
     strip_font_size = 12,
     
-    dot_point_size   = 2.0,
+    dot_point_size   = 4.0,
     dot_jitter_width = 0.15,
     dot_alpha        = 0.9,
     dot_show_median  = TRUE,

@@ -54,3 +54,12 @@ test_that("overlapping study variables give one column per factor and samples on
   # lower-case opt_global_ontology is used and normalised
   expect_identical(SummarizedExperiment::rowData(se)$subclass, c("PC", "EtherPE", "Cer_NS"))
 })
+
+test_that("repeated lipid names are lettered A, B, ... instead of .1, .2", {
+  expect_identical(.mslm_unique_feature_names(c("PC 34:1", "PE 36:2", "PC 34:1", "PC 34:1")),
+                   c("PC 34:1 A", "PE 36:2", "PC 34:1 B", "PC 34:1 C"))
+  expect_identical(.mslm_letter_suffix(c(1L, 26L, 27L, 28L)), c("A", "Z", "AA", "AB"))
+  # a lettered name never collides with an existing one
+  x <- .mslm_unique_feature_names(c("PC 34:1", "PC 34:1", "PC 34:1 A"))
+  expect_false(anyDuplicated(x) > 0)
+})

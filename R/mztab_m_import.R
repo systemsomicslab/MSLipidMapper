@@ -1043,7 +1043,7 @@ mztab_se_to_lipidomics_se <- function(
   }
 
   # Set rownames from "Metabolite name" (unique)
-  new_rn <- make.unique(as.character(rd[["Metabolite name"]]))
+  new_rn <- .mslm_unique_feature_names(rd[["Metabolite name"]])
   rownames(rd) <- new_rn
   rownames(assay_mat) <- new_rn
 
